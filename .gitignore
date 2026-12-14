@@ -1,0 +1,15 @@
+# Virtual environment
+.venv/
+.env
+
+# Python
+__pycache__/
+*.py[cod]
+
+# Django
+db.sqlite3
+/staticfiles/
+/media/
+
+# macOS
+.DS_Store

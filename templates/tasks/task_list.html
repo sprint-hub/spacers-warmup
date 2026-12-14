@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+
+{% block title %}To-do list{% endblock %}
+
+{% block content %}
+  <h1>To-do list</h1>
+
+  <form class="add-form" method="post" action="{% url 'tasks:task_list' %}">
+    {% csrf_token %}
+    {{ form.title }}
+    <button type="submit">Add</button>
+  </form>
+
+  {% if tasks %}
+    <ul class="tasks">
+      {% for task in tasks %}
+        <li class="{% if task.completed %}done{% endif %}">
+          <span class="title">{{ task.title }}</span>
+          <span class="actions">
+            <form method="post" action="{% url 'tasks:toggle_task' task.pk %}">
+              {% csrf_token %}
+              <button type="submit">{% if task.completed %}Undo{% else %}Done{% endif %}</button>
+            </form>
+            <form method="post" action="{% url 'tasks:delete_task' task.pk %}">
+              {% csrf_token %}
+              <button type="submit" class="delete">Delete</button>
+            </form>
+          </span>
+        </li>
+      {% endfor %}
+    </ul>
+  {% else %}
+    <p class="empty">Nothing here yet — add your first task above.</p>
+  {% endif %}
+{% endblock %}
