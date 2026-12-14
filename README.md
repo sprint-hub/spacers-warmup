@@ -15,6 +15,8 @@ A basic Django to-do list with email/password authentication and a JWT API.
 - Signed-out visitors are redirected to the sign-in page; they never receive list data.
 - Clear form errors for wrong credentials, duplicate accounts, empty fields,
   mismatched passwords and weak passwords.
+- A show/hide password toggle on every password field (keyboard accessible,
+  `aria-pressed` state, focus stays in the field).
 
 ## Structure
 
@@ -40,6 +42,7 @@ To-do-list/
 │   ├── accounts/          # signin, signup, shared form partial
 │   └── tasks/task_list.html
 ├── static/css/style.css
+├── static/js/password-toggle.js   # show/hide password buttons
 └── .venv/                 # virtual environment
 ```
 
@@ -94,7 +97,7 @@ Refresh tokens are not rotated or blacklisted; this is a template starting point
 
 ## Tests
 
-62 tests cover the acceptance criteria:
+66 tests cover the acceptance criteria:
 
 ```bash
 ./.venv/bin/python manage.py test
@@ -107,6 +110,8 @@ Refresh tokens are not rotated or blacklisted; this is a template starting point
   claims, protected API access, per-user isolation.
 - `accounts/tests/test_models.py` — user manager, email normalisation, uniqueness.
 - `tasks/tests.py` — per-user task CRUD and redirects for anonymous visitors.
+- `accounts/tests/test_web_auth.py` also asserts the password toggle is rendered
+  once per password field and that the buttons cannot submit the form.
 
 ## CI
 

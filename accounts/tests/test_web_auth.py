@@ -208,3 +208,25 @@ class SessionTests(TestCase):
         response = self.client.get(reverse("accounts:signout"))
         self.assertEqual(response.status_code, 405)
         self.assertIn("_auth_user_id", self.client.session)
+
+
+class PasswordToggleTests(TestCase):
+    def test_signin_renders_one_password_toggle(self):
+        response = self.client.get(reverse("accounts:signin"))
+        self.assertContains(response, "data-password-toggle", count=1)
+        self.assertContains(response, 'aria-controls="id_password"')
+
+    def test_signup_renders_a_toggle_for_each_password_field(self):
+        response = self.client.get(reverse("accounts:signup"))
+        self.assertContains(response, "data-password-toggle", count=2)
+        self.assertContains(response, 'aria-controls="id_password1"')
+        self.assertContains(response, 'aria-controls="id_password2"')
+
+    def test_toggles_are_buttons_so_they_do_not_submit_the_form(self):
+        response = self.client.get(reverse("accounts:signup"))
+        self.assertContains(response, 'type="button"', count=2)
+        self.assertContains(response, 'aria-pressed="false"', count=2)
+
+    def test_toggle_script_is_loaded(self):
+        response = self.client.get(reverse("accounts:signin"))
+        self.assertContains(response, "js/password-toggle.js")
