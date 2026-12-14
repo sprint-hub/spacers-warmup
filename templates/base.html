@@ -6,8 +6,24 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}To-do list{% endblock %}</title>
   <link rel="stylesheet" href="{% static 'css/style.css' %}">
+  <script src="{% static 'js/password-toggle.js' %}" defer></script>
 </head>
 <body>
+  <header class="topbar">
+    <a class="brand" href="{% url 'tasks:task_list' %}">To-do list</a>
+    <nav class="nav">
+      {% if user.is_authenticated %}
+        <span class="who">{{ user.email }}</span>
+        <form method="post" action="{% url 'accounts:signout' %}">
+          {% csrf_token %}
+          <button type="submit" class="plain">Sign out</button>
+        </form>
+      {% else %}
+        <a href="{% url 'accounts:signin' %}">Sign in</a>
+        <a href="{% url 'accounts:signup' %}">Sign up</a>
+      {% endif %}
+    </nav>
+  </header>
   <main class="container">
     {% block content %}{% endblock %}
   </main>

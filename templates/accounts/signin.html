@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+
+{% block title %}Sign in · To-do list{% endblock %}
+
+{% block content %}
+  <h1>Sign in</h1>
+  <form class="stack" method="post" action="{% url 'accounts:signin' %}">
+    {% csrf_token %}
+    {% include "accounts/_auth_form.html" with submit_label="Sign in" %}
+  </form>
+  <p class="alt">No account yet? <a href="{% url 'accounts:signup' %}">Create one</a>.</p>
+{% endblock %}

@@ -59,7 +59,7 @@ jobs:
       - name: Django system check
         run: python manage.py check --fail-level ERROR
 
-      - name: Run tests with coverage
+      - name: Run auth + task tests with coverage
         run: |
           coverage run manage.py test --verbosity 2
           coverage report --fail-under=85
