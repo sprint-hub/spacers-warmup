@@ -1,0 +1,159 @@
+from django.contrib.auth import get_user_model
+from django.test import TestCase
+from rest_framework_simplejwt.tokens import AccessToken, RefreshToken
+
+from tasks.models import Task
+
+User = get_user_model()
+
+PASSWORD = "Str0ngPassw0rd!"
+EMAIL = "api@example.com"
+
+
+class RegisterAPITests(TestCase):
+    url = "/api/auth/register/"
+
+    def payload(self, **overrides):
+        return {
+            "email": EMAIL,
+            "password": PASSWORD,
+            "password_confirm": PASSWORD,
+            **overrides,
+        }
+
+    def test_register_returns_tokens(self):
+        response = self.client.post(self.url, self.payload(), content_type="application/json")
+        self.assertEqual(response.status_code, 201)
+        body = response.json()
+        user = User.objects.get(email=EMAIL)
+        self.assertEqual(body["user"]["email"], EMAIL)
+        self.assertEqual(AccessToken(body["access"])["user_id"], str(user.pk))
+        self.assertEqual(RefreshToken(body["refresh"])["user_id"], str(user.pk))
+
+    def test_register_hashes_password(self):
+        self.client.post(self.url, self.payload())
+        self.assertTrue(User.objects.get(email=EMAIL).check_password(PASSWORD))
+
+    def test_duplicate_email_is_rejected(self):
+        User.objects.create_user(email=EMAIL, password=PASSWORD)
+        response = self.client.post(self.url, self.payload())
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("email", response.json())
+
+    def test_password_mismatch_is_rejected(self):
+        response = self.client.post(self.url, self.payload(password_confirm="Nope123456!"))
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("password_confirm", response.json())
+
+    def test_weak_password_is_rejected(self):
+        response = self.client.post(
+            self.url, self.payload(password="12345678", password_confirm="12345678")
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("password", response.json())
+
+    def test_empty_payload_is_rejected(self):
+        response = self.client.post(self.url, {}, content_type="application/json")
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(
+            set(response.json()),
+            {"email", "password", "password_confirm"},
+        )
+
+
+class LoginAPITests(TestCase):
+    url = "/api/auth/login/"
+
+    def setUp(self):
+        self.user = User.objects.create_user(email=EMAIL, password=PASSWORD)
+
+    def test_login_returns_access_and_refresh(self):
+        response = self.client.post(
+            self.url, {"email": EMAIL, "password": PASSWORD}, content_type="application/json"
+        )
+        self.assertEqual(response.status_code, 200)
+        body = response.json()
+        self.assertEqual(body["user"]["email"], EMAIL)
+        self.assertEqual(AccessToken(body["access"])["user_id"], str(self.user.pk))
+        self.assertEqual(RefreshToken(body["refresh"])["user_id"], str(self.user.pk))
+
+    def test_wrong_password_is_rejected(self):
+        response = self.client.post(
+            self.url, {"email": EMAIL, "password": "wrong"}, content_type="application/json"
+        )
+        self.assertEqual(response.status_code, 401)
+
+    def test_unknown_email_is_rejected(self):
+        response = self.client.post(
+            self.url,
+            {"email": "nobody@example.com", "password": PASSWORD},
+            content_type="application/json",
+        )
+        self.assertEqual(response.status_code, 401)
+
+    def test_refresh_returns_new_access_token(self):
+        login = self.client.post(
+            self.url, {"email": EMAIL, "password": PASSWORD}, content_type="application/json"
+        ).json()
+
+        response = self.client.post(
+            "/api/auth/refresh/",
+            {"refresh": login["refresh"]},
+            content_type="application/json",
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(AccessToken(response.json()["access"])["user_id"], str(self.user.pk))
+
+    def test_access_token_cannot_be_used_to_refresh(self):
+        login = self.client.post(
+            self.url, {"email": EMAIL, "password": PASSWORD}, content_type="application/json"
+        ).json()
+
+        response = self.client.post(
+            "/api/auth/refresh/",
+            {"refresh": login["access"]},
+            content_type="application/json",
+        )
+        self.assertEqual(response.status_code, 401)
+
+
+class TaskAPIAuthTests(TestCase):
+    url = "/api/tasks/"
+
+    def setUp(self):
+        self.user = User.objects.create_user(email=EMAIL, password=PASSWORD)
+        self.other = User.objects.create_user(email="other@example.com", password=PASSWORD)
+
+    def auth(self, user):
+        token = str(RefreshToken.for_user(user).access_token)
+        return {"HTTP_AUTHORIZATION": f"Bearer {token}"}
+
+    def test_requires_authentication(self):
+        self.assertEqual(self.client.get(self.url).status_code, 401)
+
+    def test_rejects_garbage_token(self):
+        response = self.client.get(self.url, HTTP_AUTHORIZATION="Bearer not-a-token")
+        self.assertEqual(response.status_code, 401)
+
+    def test_access_token_lists_own_tasks_only(self):
+        Task.objects.create(title="Mine", owner=self.user)
+        Task.objects.create(title="Theirs", owner=self.other)
+
+        response = self.client.get(self.url, **self.auth(self.user))
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual([task["title"] for task in response.json()], ["Mine"])
+
+    def test_access_token_creates_task_for_token_owner(self):
+        response = self.client.post(
+            self.url,
+            {"title": "From API"},
+            content_type="application/json",
+            **self.auth(self.user),
+        )
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(Task.objects.get(title="From API").owner, self.user)
+
+    def test_cannot_delete_another_users_task(self):
+        task = Task.objects.create(title="Theirs", owner=self.other)
+        response = self.client.delete(f"{self.url}{task.pk}/", **self.auth(self.user))
+        self.assertEqual(response.status_code, 404)
