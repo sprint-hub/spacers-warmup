@@ -11,5 +11,11 @@ db.sqlite3
 /staticfiles/
 /media/
 
+# Tooling
+.coverage
+coverage.xml
+htmlcov/
+.ruff_cache/
+
 # macOS
 .DS_Store

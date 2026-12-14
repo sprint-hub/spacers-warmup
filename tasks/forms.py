@@ -8,8 +8,6 @@ class TaskForm(forms.ModelForm):
         model = Task
         fields = ["title"]
         widgets = {
-            "title": forms.TextInput(
-                attrs={"placeholder": "What needs doing?", "autofocus": True}
-            )
+            "title": forms.TextInput(attrs={"placeholder": "What needs doing?", "autofocus": True})
         }
         labels = {"title": ""}
