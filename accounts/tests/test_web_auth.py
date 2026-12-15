@@ -224,7 +224,11 @@ class PasswordToggleTests(TestCase):
 
     def test_toggles_are_buttons_so_they_do_not_submit_the_form(self):
         response = self.client.get(reverse("accounts:signup"))
-        self.assertContains(response, 'type="button"', count=2)
+        self.assertContains(
+            response,
+            'type="button"\n          class="toggle-password"\n          data-password-toggle',
+            count=2,
+        )
         self.assertContains(response, 'aria-pressed="false"', count=2)
 
     def test_toggle_script_is_loaded(self):
