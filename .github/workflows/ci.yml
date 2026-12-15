@@ -60,7 +60,7 @@ jobs:
         run: |
           python manage.py check --fail-level ERROR
           DATABASE_URL='postgresql://user:password@localhost:5432/app?sslmode=require' \
-          SECRET_KEY='ci-only-secret-for-settings-check' \
+          DJANGO_SECRET_KEY='ci-only-secret-key-for-settings-check' \
             python manage.py check --fail-level ERROR
 
       - name: Collect static files

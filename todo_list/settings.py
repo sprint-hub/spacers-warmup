@@ -21,30 +21,33 @@ from dotenv import load_dotenv
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
 
-# Load .env for local development; real environment variables win.
+# Local development values live in .env (git-ignored); real environment
+# variables always win, which is what hosting platforms provide.
 load_dotenv(BASE_DIR / ".env")
+
+
+def env(name, default=None):
+    """Prefer DJANGO_-prefixed variables; accept unprefixed ones for older .env files."""
+    return os.environ.get(f"DJANGO_{name}", os.environ.get(name, default))
+
+
+def env_list(name, default=""):
+    return [item.strip() for item in env(name, default).split(",") if item.strip()]
 
 
 # Quick-start development settings - unsuitable for production
 # See https://docs.djangoproject.com/en/6.1/howto/deployment/checklist/
 
-# SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = os.environ.get(
+DEBUG = env("DEBUG", "true").strip().lower() in {"1", "true", "yes", "on"}
+
+SECRET_KEY = env(
     "SECRET_KEY",
     "django-insecure-@kwy4#u6dmpfar8fat=(l(3ruye@!%v!7tg0*0av6v15!w&who",
 )
-
-# SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = os.environ.get("DEBUG", "true").strip().lower() in {"1", "true", "yes", "on"}
-
 if not DEBUG and SECRET_KEY.startswith("django-insecure-"):
-    raise ImproperlyConfigured("Set SECRET_KEY in the environment when DEBUG is off.")
+    raise ImproperlyConfigured("Set DJANGO_SECRET_KEY when DJANGO_DEBUG is off.")
 
-ALLOWED_HOSTS = [
-    host.strip()
-    for host in os.environ.get("ALLOWED_HOSTS", "127.0.0.1,localhost").split(",")
-    if host.strip()
-]
+ALLOWED_HOSTS = env_list("ALLOWED_HOSTS", "127.0.0.1,localhost")
 
 
 # Application definition

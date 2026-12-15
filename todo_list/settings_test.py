@@ -4,7 +4,7 @@ Run tests with::
 
     python manage.py test --settings=todo_list.settings_test
 
-Without this, a DATABASE_URL in .env would point the tests at Neon.
+This keeps tests off the Neon database configured in .env.
 """
 
 from .settings import *  # noqa: F403

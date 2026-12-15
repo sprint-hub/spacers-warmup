@@ -22,8 +22,8 @@ A basic Django to-do list with email/password authentication and a JWT API.
   mismatched passwords and weak passwords.
 - A show/hide password toggle on every password field (keyboard accessible,
   `aria-pressed` state, focus stays in the field).
-- Static files (CSS, JS) are served by WhiteNoise even with `DEBUG=false`, so the
-  UI renders the same locally and in production.
+- Static files (CSS, JS) are served by WhiteNoise, so the UI renders the same
+  locally and in production.
 - `GET /health/` liveness/readiness probe: checks the database with `SELECT 1`,
   returns `200 {"status": "ok", "database": "ok"}` or `503` with `"error"`.
 
@@ -39,6 +39,8 @@ To-do-list/
 ├── .github/workflows/
 │   └── ci.yml             # CI pipeline
 ├── todo_list/             # project config (settings, urls, wsgi/asgi)
+│   ├── views.py           # /health/ probe
+│   ├── settings.py        # env-driven config
 │   └── settings_test.py   # in-memory SQLite for tests
 ├── accounts/              # custom User model, auth views/forms, JWT API
 │   ├── models.py          # User with email as USERNAME_FIELD
@@ -51,7 +53,7 @@ To-do-list/
 ├── templates/             # project-level templates
 │   ├── base.html
 │   ├── accounts/          # signin, signup, shared form partial
-│   └── tasks/             # list index, detail, rename, delete
+│   └── tasks/             # list index, detail, rename, delete, item edit
 ├── static/css/style.css
 ├── static/js/password-toggle.js   # show/hide password buttons
 └── .venv/                 # virtual environment
@@ -72,21 +74,62 @@ for http://127.0.0.1:8000/admin/.
 
 ## Configuration
 
-Settings read `SECRET_KEY`, `DEBUG`, `ALLOWED_HOSTS` and `DATABASE_URL` from the
-environment. For local development, copy `.env.example` to `.env` and fill it in
-(real environment variables take precedence). Development defaults apply when the
-variables are absent, so the project also runs with no `.env` at all.
+Configuration comes from environment variables, loaded from `.env` in the project
+root for local development (real environment variables take precedence). Settings
+accept a `DJANGO_`-prefixed name and fall back to the unprefixed one, so both the
+provided `.env` and older files keep working.
 
 ```bash
-cp .env.example .env
+cp .env.example .env    # then edit it
 ```
 
-With `DATABASE_URL` set to your Neon connection string, `manage.py migrate` and
-`runserver` use Neon; without it, the local `db.sqlite3` is used.
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `DJANGO_SECRET_KEY` | insecure dev key | required when `DJANGO_DEBUG=false` |
+| `DJANGO_DEBUG` | `true` | set `false` in production |
+| `DJANGO_ALLOWED_HOSTS` | `127.0.0.1,localhost` | comma-separated host names |
+| `DATABASE_URL` | local SQLite | Postgres/Neon connection string |
 
-Static files are served by WhiteNoise from `static/` even when `DEBUG=false`, so
-`runserver` shows the styled UI with your production-like `.env`. For deployment,
-run `./.venv/bin/python manage.py collectstatic --noinput` once (CI verifies it).
+`SECRET_KEY`, `DEBUG` and `ALLOWED_HOSTS` without the prefix are honoured as
+fallbacks, so an existing `.env` using those names needs no changes.
+
+### Neon Postgres
+
+1. Create a project at [neon.tech](https://neon.tech) and copy the connection
+   string from **Connect** (keep `?sslmode=require`).
+2. Put it in `.env` as `DATABASE_URL`, replacing `USER` and `PASSWORD`.
+3. Run the migrations:
+
+```bash
+./.venv/bin/python manage.py migrate
+./.venv/bin/python manage.py createsuperuser
+```
+
+`dj-database-url` parses the URL and `psycopg` (v3) talks to Postgres. Connections
+are reused for 10 minutes with health checks. Without `DATABASE_URL`, the app
+falls back to the local `db.sqlite3`, so you can develop offline.
+
+If the Neon host ends in `-pooler` and you see prepared-statement errors, either
+use the direct (non-pooled) host or set
+`"OPTIONS": {"prepare_threshold": None}` for the database.
+
+### Static files
+
+WhiteNoise serves `static/` whether `DEBUG` is on or off, so `runserver` shows the
+styled UI with your production-like `.env`. For deployment, run
+`./.venv/bin/python manage.py collectstatic --noinput` once (CI verifies it).
+
+### Health check
+
+`GET /health/` (also `HEAD`) returns JSON and needs no auth:
+
+```json
+{"status": "ok", "database": "ok"}
+```
+
+It runs `SELECT 1`, so it doubles as a readiness probe: `200` when Postgres
+answers, `503` with `{"status": "error", "database": "error"}` when it does not.
+Responses are marked `no-store`. Point your platform's health check at `/health/`.
 
 ## Web routes
 
@@ -180,3 +223,12 @@ Run the same checks locally:
 ./.venv/bin/python manage.py test --settings=todo_list.settings_test
 ./.venv/bin/python manage.py createsuperuser
 ```
+
+## Before production
+
+- Set `DJANGO_DEBUG=false` and `DJANGO_SECRET_KEY` in the environment (startup
+  fails without a real key once debug is off).
+- Set `DJANGO_ALLOWED_HOSTS` to your domain and serve over HTTPS
+  (token cookies become `Secure` automatically once `DEBUG` is off).
+- Point the platform's health check at `/health/`.
+- Consider refresh-token rotation/blacklisting (`rest_framework_simplejwt.token_blacklist`).
