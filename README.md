@@ -10,6 +10,9 @@ A basic Django to-do list with email/password authentication and a JWT API.
 - Lists per user: create, rename, and delete with a confirmation step.
   Each account only ever sees and touches its own lists.
 - Tasks live inside lists; deleting a list deletes its tasks.
+- Add, edit and delete items; mark them done and undone again. Done items stay
+  in place, struck through and muted, so the list does not jump around.
+- Every list shows how many of its items are still open.
 - HTML pages use Django sessions, so you stay signed in across refreshes until you
   sign out or the session expires (2 weeks by default).
 - API clients use JWT access + refresh tokens (access 15 min, refresh 7 days).
@@ -97,6 +100,7 @@ run `./.venv/bin/python manage.py collectstatic --noinput` once (CI verifies it)
 | `/lists/<id>/` | GET, POST | required | one list and its tasks; add a task |
 | `/lists/<id>/rename/` | GET, POST | required | rename a list |
 | `/lists/<id>/delete/` | GET, POST | required | confirmation page, then delete |
+| `/tasks/<id>/edit/` | GET, POST | required | edit an item's text |
 | `/tasks/<id>/toggle/`, `/tasks/<id>/delete/` | POST | required | own tasks only |
 
 Unauthenticated requests to protected routes return `302` to
@@ -111,7 +115,7 @@ JWT access + refresh tokens, sent as `Authorization: Bearer <access>`.
 | `/api/auth/register/` | POST | `email`, `password`, `password_confirm` | `201` + `access`, `refresh`, `user` |
 | `/api/auth/login/` | POST | `email`, `password` | `200` + `access`, `refresh`, `user` |
 | `/api/auth/refresh/` | POST | `refresh` | `200` + new `access` |
-| `/api/lists/` | GET, POST | `name` on create | own lists, with `task_count` |
+| `/api/lists/` | GET, POST | `name` on create | own lists, with `task_count` and `open_count` |
 | `/api/lists/<id>/` | GET, PUT, PATCH, DELETE | | own lists only, `404` otherwise |
 | `/api/tasks/` | GET, POST | `title`, `task_list` on create | own tasks only |
 | `/api/tasks/<id>/` | GET, PUT, PATCH, DELETE | | own tasks only, `404` otherwise |
@@ -129,7 +133,7 @@ Refresh tokens are not rotated or blacklisted; this is a template starting point
 
 ## Tests
 
-92 tests cover the acceptance criteria. They always run against in-memory SQLite,
+102 tests cover the acceptance criteria. They always run against in-memory SQLite,
 so a `DATABASE_URL` in `.env` never lets tests touch Neon:
 
 ```bash
@@ -137,7 +141,8 @@ so a `DATABASE_URL` in `.env` never lets tests touch Neon:
 ```
 
 - `tasks/tests.py` — list create/rename/delete with confirmation, per-user
-  isolation, task creation inside a list, cascade delete, anonymous redirects.
+  isolation, task add/edit/toggle/delete, open-item counts, done styling,
+  cascade delete, anonymous redirects.
 - `accounts/tests/test_web_auth.py` — sign up, duplicate/invalid input, sign in,
   wrong credentials, session persistence across requests and a new browser
   session, sign out, `next` handling, password toggle markup.

@@ -192,6 +192,14 @@ class ListAPIAuthTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual([row["name"] for row in response.json()], ["Mine"])
 
+    def test_reports_open_and_total_task_counts(self):
+        Task.objects.create(title="Open", task_list=self.list)
+        Task.objects.create(title="Done", task_list=self.list, completed=True)
+
+        row = self.client.get(self.url, **self.auth(self.user)).json()[0]
+        self.assertEqual(row["task_count"], 2)
+        self.assertEqual(row["open_count"], 1)
+
     def test_creates_list_owned_by_token_user(self):
         response = self.client.post(
             self.url,

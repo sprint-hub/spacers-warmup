@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+
+{% block title %}Edit “{{ task.title }}” · To-do list{% endblock %}
+
+{% block content %}
+  <p class="crumbs">
+    <a href="{% url 'tasks:list_detail' task_list.pk %}">← {{ task_list.name }}</a>
+  </p>
+
+  <h1>Edit item</h1>
+
+  <form class="stack" method="post" action="{% url 'tasks:edit_task' task.pk %}">
+    {% csrf_token %}
+    <div class="field">
+      <label for="{{ form.title.id_for_label }}">Item</label>
+      {{ form.title }}
+      {% for error in form.title.errors %}
+        <p class="error">{{ error }}</p>
+      {% endfor %}
+    </div>
+    <div class="form-actions">
+      <button type="submit" class="primary">Save</button>
+      <a class="button-link" href="{% url 'tasks:list_detail' task_list.pk %}">Cancel</a>
+    </div>
+  </form>
+{% endblock %}

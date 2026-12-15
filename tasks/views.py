@@ -1,5 +1,5 @@
 from django.contrib.auth.decorators import login_required
-from django.db.models import Count
+from django.db.models import Count, Q
 from django.shortcuts import get_object_or_404, redirect, render
 
 from .forms import TaskForm, TaskListForm
@@ -16,7 +16,9 @@ def _own_task(request, pk):
 
 @login_required
 def list_index(request):
-    lists = TaskList.objects.filter(owner=request.user).annotate(task_count=Count("tasks"))
+    lists = TaskList.objects.filter(owner=request.user).annotate(
+        open_count=Count("tasks", filter=Q(tasks__completed=False))
+    )
 
     if request.method == "POST":
         form = TaskListForm(request.POST)
@@ -48,7 +50,12 @@ def list_detail(request, pk):
     return render(
         request,
         "tasks/list_detail.html",
-        {"task_list": task_list, "tasks": task_list.tasks.all(), "form": form},
+        {
+            "task_list": task_list,
+            "tasks": task_list.tasks.all(),
+            "open_count": task_list.tasks.filter(completed=False).count(),
+            "form": form,
+        },
     )
 
 
@@ -83,6 +90,25 @@ def list_delete(request, pk):
         request,
         "tasks/list_delete.html",
         {"task_list": task_list, "task_count": task_list.tasks.count()},
+    )
+
+
+@login_required
+def edit_task(request, pk):
+    task = _own_task(request, pk)
+
+    if request.method == "POST":
+        form = TaskForm(request.POST, instance=task)
+        if form.is_valid():
+            form.save()
+            return redirect("tasks:list_detail", pk=task.task_list_id)
+    else:
+        form = TaskForm(instance=task)
+
+    return render(
+        request,
+        "tasks/task_edit.html",
+        {"task": task, "task_list": task.task_list, "form": form},
     )
 
 

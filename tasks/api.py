@@ -5,11 +5,15 @@ from .models import Task, TaskList
 
 class TaskListSerializer(serializers.ModelSerializer):
     task_count = serializers.IntegerField(source="tasks.count", read_only=True)
+    open_count = serializers.SerializerMethodField()
 
     class Meta:
         model = TaskList
-        fields = ("id", "name", "task_count", "created_at")
+        fields = ("id", "name", "task_count", "open_count", "created_at")
         read_only_fields = ("id", "created_at")
+
+    def get_open_count(self, task_list):
+        return task_list.tasks.filter(completed=False).count()
 
 
 class TaskSerializer(serializers.ModelSerializer):

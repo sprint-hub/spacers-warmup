@@ -6,7 +6,10 @@
   <p class="crumbs"><a href="{% url 'tasks:list_index' %}">← All lists</a></p>
 
   <div class="page-head">
-    <h1>{{ task_list.name }}</h1>
+    <div>
+      <h1>{{ task_list.name }}</h1>
+      <p class="list-count">{{ open_count }} open item{{ open_count|pluralize }}</p>
+    </div>
     <span class="actions">
       <a class="button-link" href="{% url 'tasks:list_rename' task_list.pk %}">Rename</a>
       <a class="button-link danger" href="{% url 'tasks:list_delete' task_list.pk %}">Delete</a>
@@ -28,6 +31,7 @@
         <li class="{% if task.completed %}done{% endif %}">
           <span class="title">{{ task.title }}</span>
           <span class="actions">
+            <a class="button-link" href="{% url 'tasks:edit_task' task.pk %}">Edit</a>
             <form method="post" action="{% url 'tasks:toggle_task' task.pk %}">
               {% csrf_token %}
               <button type="submit">{% if task.completed %}Undo{% else %}Done{% endif %}</button>

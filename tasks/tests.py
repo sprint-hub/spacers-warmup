@@ -26,10 +26,19 @@ class ListIndexTests(ListTestBase):
         self.assertContains(response, "Groceries")
         self.assertNotContains(response, "Theirs")
 
-    def test_shows_task_count_per_list(self):
+    def test_shows_open_item_count_per_list(self):
         Task.objects.create(title="Milk", task_list=self.list)
+        Task.objects.create(title="Bread", task_list=self.list)
+        Task.objects.create(title="Eggs", task_list=self.list, completed=True)
+
         response = self.client.get(self.url)
-        self.assertContains(response, "1 task")
+        self.assertContains(response, "2 open")
+
+    def test_list_with_no_open_items_shows_zero(self):
+        Task.objects.create(title="Milk", task_list=self.list, completed=True)
+
+        response = self.client.get(self.url)
+        self.assertContains(response, "0 open")
 
     def test_empty_state(self):
         TaskList.objects.filter(owner=self.user).delete()
@@ -90,6 +99,19 @@ class ListDetailTests(ListTestBase):
         )
         self.assertEqual(response.status_code, 404)
         self.assertEqual(Task.objects.count(), 0)
+
+    def test_shows_open_item_count(self):
+        Task.objects.create(title="Milk", task_list=self.list)
+        Task.objects.create(title="Bread", task_list=self.list, completed=True)
+
+        response = self.client.get(reverse("tasks:list_detail", args=[self.list.pk]))
+        self.assertContains(response, "1 open item")
+
+    def test_every_task_row_links_to_edit(self):
+        task = Task.objects.create(title="Milk", task_list=self.list)
+
+        response = self.client.get(reverse("tasks:list_detail", args=[self.list.pk]))
+        self.assertContains(response, reverse("tasks:edit_task", args=[task.pk]))
 
 
 class ListRenameTests(ListTestBase):
@@ -162,6 +184,20 @@ class TaskActionTests(ListTestBase):
         task.refresh_from_db()
         self.assertTrue(task.completed)
 
+    def test_toggle_task_back_to_open(self):
+        task = Task.objects.create(title="Milk", task_list=self.list, completed=True)
+        self.client.post(reverse("tasks:toggle_task", args=[task.pk]))
+        task.refresh_from_db()
+        self.assertFalse(task.completed)
+
+    def test_done_items_are_visually_marked(self):
+        Task.objects.create(title="Open item", task_list=self.list)
+        Task.objects.create(title="Done item", task_list=self.list, completed=True)
+
+        response = self.client.get(reverse("tasks:list_detail", args=[self.list.pk]))
+        self.assertContains(response, '<li class="done">')
+        self.assertEqual(response.content.count(b'<li class="done">'), 1)
+
     def test_delete_task(self):
         task = Task.objects.create(title="Milk", task_list=self.list)
         response = self.client.post(reverse("tasks:delete_task", args=[task.pk]))
@@ -182,6 +218,45 @@ class TaskActionTests(ListTestBase):
         self.assertTrue(Task.objects.filter(pk=task.pk).exists())
 
 
+class TaskEditTests(ListTestBase):
+    def edit_url(self, task):
+        return reverse("tasks:edit_task", args=[task.pk])
+
+    def test_form_is_prefilled(self):
+        task = Task.objects.create(title="Milk", task_list=self.list)
+        response = self.client.get(self.edit_url(task))
+        self.assertEqual(response.status_code, 200)
+        self.assertTemplateUsed(response, "tasks/task_edit.html")
+        self.assertContains(response, 'value="Milk"')
+
+    def test_edit_updates_only_the_text(self):
+        task = Task.objects.create(title="Milk", task_list=self.list)
+        response = self.client.post(self.edit_url(task), {"title": "Oat milk"})
+        self.assertRedirects(response, reverse("tasks:list_detail", args=[self.list.pk]))
+        task.refresh_from_db()
+        self.assertEqual(task.title, "Oat milk")
+        self.assertEqual(task.task_list, self.list)
+        self.assertFalse(task.completed)
+
+    def test_blank_title_is_rejected(self):
+        task = Task.objects.create(title="Milk", task_list=self.list)
+        response = self.client.post(self.edit_url(task), {"title": ""})
+        self.assertEqual(response.status_code, 200)
+        task.refresh_from_db()
+        self.assertEqual(task.title, "Milk")
+
+    def test_cannot_edit_another_users_task(self):
+        task = Task.objects.create(title="Theirs", task_list=self.other_list)
+
+        get_response = self.client.get(self.edit_url(task))
+        post_response = self.client.post(self.edit_url(task), {"title": "Pwned"})
+
+        self.assertEqual(get_response.status_code, 404)
+        self.assertEqual(post_response.status_code, 404)
+        task.refresh_from_db()
+        self.assertEqual(task.title, "Theirs")
+
+
 class AnonymousAccessTests(TestCase):
     def setUp(self):
         self.user = User.objects.create_user(email="owner@example.com", password="x")
@@ -194,6 +269,7 @@ class AnonymousAccessTests(TestCase):
             ("get", reverse("tasks:list_detail", args=[self.list.pk])),
             ("get", reverse("tasks:list_rename", args=[self.list.pk])),
             ("get", reverse("tasks:list_delete", args=[self.list.pk])),
+            ("get", reverse("tasks:edit_task", args=[self.task.pk])),
             ("post", reverse("tasks:toggle_task", args=[self.task.pk])),
             ("post", reverse("tasks:delete_task", args=[self.task.pk])),
         ]
