@@ -16,19 +16,34 @@
     </span>
   </div>
 
-  <form class="add-form" method="post" action="{% url 'tasks:list_detail' task_list.pk %}">
-    {% csrf_token %}
-    {{ form.title }}
-    <button type="submit">Add</button>
-  </form>
-  {% for error in form.title.errors %}
+ <form class="add-form" method="post" action="{% url 'tasks:list_detail' task_list.pk %}">
+     {% csrf_token %}
+     {{ form.title }}
+    {{ form.due_date }}
+     <button type="submit">Add</button>
+ </form>
+   {% for error in form.title.errors %}
+     <p class="error">{{ error }}</p>
+   {% endfor %}
+  {% for error in form.due_date.errors %}
     <p class="error">{{ error }}</p>
   {% endfor %}
 
-  {% if tasks %}
-    <ul class="tasks">
+     {% if tasks %}
+     <ul class="tasks">
       {% for task in tasks %}
-        <li class="{% if task.completed %}done{% endif %}">
+        <li class="{% if task.completed %}done{% endif %}{% if task.is_overdue %} overdue{% endif %}">
+          <span class="task-info">
+            <span class="title">{{ task.title }}</span>
+            {% if task.due_date %}
+              <span class="task-due">
+                Due {{ task.due_date|date:"M j, Y" }}
+                {% if task.is_overdue %}<span class="overdue-badge">Overdue</span>{% endif %}
+         </span>
+            {% endif %}
+          </span>
+           <span class="actions">
+             <a class="button-link" href="{% url 'tasks:edit_task' task.pk %}">Edit</a>
           <span class="title">{{ task.title }}</span>
           <span class="actions">
             <a class="button-link" href="{% url 'tasks:edit_task' task.pk %}">Edit</a>

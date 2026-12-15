@@ -30,6 +30,8 @@ A basic Django to-do list with email/password authentication and a JWT API.
   locally and in production.
 - `GET /health/` liveness/readiness probe: checks the database with `SELECT 1`,
   returns `200 {"status": "ok", "database": "ok"}` or `503` with `"error"`.
+- Tasks live inside lists; deleting a list deletes its tasks.
+- Add, edit and delete items; mark them done and undone again. Done items stay in place, struck through and muted, so the list does not jump around.
 
 ## Structure
 
