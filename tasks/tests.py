@@ -1,5 +1,5 @@
 from django.contrib.auth import get_user_model
-from django.test import TestCase
+from django.test import Client, TestCase
 from django.urls import reverse
 
 from .models import Task, TaskList
@@ -255,6 +255,92 @@ class TaskEditTests(ListTestBase):
         self.assertEqual(post_response.status_code, 404)
         task.refresh_from_db()
         self.assertEqual(task.title, "Theirs")
+
+
+class DataIsolationTests(ListTestBase):
+    def setUp(self):
+        super().setUp()
+        self.task = Task.objects.create(title="Theirs", task_list=self.other_list)
+
+    def test_every_web_route_rejects_another_users_list(self):
+        list_url = reverse("tasks:list_detail", args=[self.other_list.pk])
+        rename_url = reverse("tasks:list_rename", args=[self.other_list.pk])
+        delete_url = reverse("tasks:list_delete", args=[self.other_list.pk])
+        cases = [
+            ("get", list_url, None),
+            ("post", list_url, {"title": "Sneaky"}),
+            ("get", rename_url, None),
+            ("post", rename_url, {"name": "Pwned"}),
+            ("get", delete_url, None),
+            ("post", delete_url, None),
+        ]
+
+        for method, url, data in cases:
+            with self.subTest(method=method, url=url):
+                response = getattr(self.client, method)(url, data or {})
+                self.assertEqual(response.status_code, 404)
+
+        self.other_list.refresh_from_db()
+        self.assertEqual(self.other_list.name, "Theirs")
+        self.assertEqual(self.other_list.tasks.count(), 1)
+
+    def test_every_web_route_rejects_another_users_task(self):
+        task_url = reverse("tasks:edit_task", args=[self.task.pk])
+        toggle_url = reverse("tasks:toggle_task", args=[self.task.pk])
+        delete_url = reverse("tasks:delete_task", args=[self.task.pk])
+        cases = [
+            ("get", task_url, None),
+            ("post", task_url, {"title": "Pwned"}),
+            ("post", toggle_url, None),
+            ("post", delete_url, None),
+        ]
+
+        for method, url, data in cases:
+            with self.subTest(method=method, url=url):
+                response = getattr(self.client, method)(url, data or {})
+                self.assertEqual(response.status_code, 404)
+
+        self.task.refresh_from_db()
+        self.assertEqual(self.task.title, "Theirs")
+        self.assertFalse(self.task.completed)
+
+
+class CrossDevicePersistenceTests(TestCase):
+    email = "device@example.com"
+    password = "Str0ngPassw0rd!"
+
+    def setUp(self):
+        self.user = User.objects.create_user(email=self.email, password=self.password)
+
+    def test_same_lists_and_items_appear_in_a_new_browser(self):
+        first = Client()
+        self.assertTrue(first.login(email=self.email, password=self.password))
+        first.post(reverse("tasks:list_index"), {"name": "Groceries"})
+        task_list = TaskList.objects.get(owner=self.user, name="Groceries")
+        first.post(reverse("tasks:list_detail", args=[task_list.pk]), {"title": "Milk"})
+
+        # A brand-new client has no cookies from the first browser.
+        second = Client()
+        self.assertTrue(second.login(email=self.email, password=self.password))
+
+        index = second.get(reverse("tasks:list_index"))
+        self.assertContains(index, "Groceries")
+        self.assertContains(index, "1 open")
+        detail = second.get(reverse("tasks:list_detail", args=[task_list.pk]))
+        self.assertContains(detail, "Milk")
+
+    def test_lists_and_items_live_in_the_database_not_the_session(self):
+        self.client.force_login(self.user)
+        self.client.post(reverse("tasks:list_index"), {"name": "Groceries"})
+        task_list = TaskList.objects.get(owner=self.user)
+        self.client.post(reverse("tasks:list_detail", args=[task_list.pk]), {"title": "Milk"})
+
+        self.assertEqual(TaskList.objects.filter(owner=self.user, name="Groceries").count(), 1)
+        self.assertEqual(Task.objects.filter(task_list__owner=self.user, title="Milk").count(), 1)
+
+        session_blob = str(dict(self.client.session))
+        self.assertNotIn("Groceries", session_blob)
+        self.assertNotIn("Milk", session_blob)
 
 
 class AnonymousAccessTests(TestCase):

@@ -165,10 +165,43 @@ class TaskAPIAuthTests(TestCase):
         self.assertEqual(response.status_code, 400)
         self.assertEqual(Task.objects.count(), 0)
 
-    def test_cannot_delete_another_users_task(self):
+    def test_cannot_read_or_modify_another_users_task(self):
         task = Task.objects.create(title="Theirs", task_list=self.other_list)
-        response = self.client.delete(f"{self.url}{task.pk}/", **self.auth(self.user))
-        self.assertEqual(response.status_code, 404)
+        url = f"{self.url}{task.pk}/"
+        cases = [
+            (self.client.get, None),
+            (
+                self.client.put,
+                {"title": "Pwned", "task_list": self.other_list.pk},
+            ),
+            (self.client.patch, {"title": "Pwned"}),
+            (self.client.delete, None),
+        ]
+
+        for method, payload in cases:
+            with self.subTest(method=method.__name__):
+                extra = (
+                    {} if payload is None else {"data": payload, "content_type": "application/json"}
+                )
+                response = method(url, **extra, **self.auth(self.user))
+                self.assertEqual(response.status_code, 404)
+
+        task.refresh_from_db()
+        self.assertEqual(task.title, "Theirs")
+
+    def test_cannot_move_a_task_into_another_users_list(self):
+        task = Task.objects.create(title="Mine", task_list=self.list)
+
+        response = self.client.patch(
+            f"{self.url}{task.pk}/",
+            {"task_list": self.other_list.pk},
+            content_type="application/json",
+            **self.auth(self.user),
+        )
+
+        self.assertEqual(response.status_code, 400)
+        task.refresh_from_db()
+        self.assertEqual(task.task_list, self.list)
 
 
 class ListAPIAuthTests(TestCase):
@@ -210,6 +243,16 @@ class ListAPIAuthTests(TestCase):
         self.assertEqual(response.status_code, 201)
         self.assertEqual(TaskList.objects.get(name="Work").owner, self.user)
 
+    def test_owner_field_cannot_be_forged(self):
+        response = self.client.post(
+            self.url,
+            {"name": "Work", "owner": self.other.pk},
+            content_type="application/json",
+            **self.auth(self.user),
+        )
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(TaskList.objects.get(name="Work").owner, self.user)
+
     def test_renames_list(self):
         response = self.client.patch(
             f"{self.url}{self.list.pk}/",
@@ -223,8 +266,22 @@ class ListAPIAuthTests(TestCase):
 
     def test_cannot_touch_another_users_list(self):
         other = TaskList.objects.get(name="Theirs")
-        for method in (self.client.get, self.client.delete):
+        url = f"{self.url}{other.pk}/"
+        cases = [
+            (self.client.get, None),
+            (self.client.put, {"name": "Pwned"}),
+            (self.client.patch, {"name": "Pwned"}),
+            (self.client.delete, None),
+        ]
+
+        for method, payload in cases:
             with self.subTest(method=method.__name__):
-                response = method(f"{self.url}{other.pk}/", **self.auth(self.user))
+                extra = (
+                    {} if payload is None else {"data": payload, "content_type": "application/json"}
+                )
+                response = method(url, **extra, **self.auth(self.user))
                 self.assertEqual(response.status_code, 404)
+
+        other.refresh_from_db()
+        self.assertEqual(other.name, "Theirs")
         self.assertTrue(TaskList.objects.filter(pk=other.pk).exists())

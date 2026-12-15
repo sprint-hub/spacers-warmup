@@ -22,6 +22,14 @@ class TaskSerializer(serializers.ModelSerializer):
         fields = ("id", "task_list", "title", "completed", "created_at")
         read_only_fields = ("id", "created_at")
 
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        request = self.context.get("request")
+        if request and request.user.is_authenticated:
+            # Only the user's own lists are valid targets, so another user's
+            # list id fails exactly like a list id that does not exist.
+            self.fields["task_list"].queryset = TaskList.objects.filter(owner=request.user)
+
     def validate_task_list(self, value):
         request = self.context["request"]
         if value.owner_id != request.user.pk:
