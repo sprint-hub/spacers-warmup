@@ -19,6 +19,10 @@ A basic Django to-do list with email/password authentication and a JWT API.
   mismatched passwords and weak passwords.
 - A show/hide password toggle on every password field (keyboard accessible,
   `aria-pressed` state, focus stays in the field).
+- Static files (CSS, JS) are served by WhiteNoise even with `DEBUG=false`, so the
+  UI renders the same locally and in production.
+- `GET /health/` liveness/readiness probe: checks the database with `SELECT 1`,
+  returns `200 {"status": "ok", "database": "ok"}` or `503` with `"error"`.
 
 ## Structure
 
@@ -77,10 +81,15 @@ cp .env.example .env
 With `DATABASE_URL` set to your Neon connection string, `manage.py migrate` and
 `runserver` use Neon; without it, the local `db.sqlite3` is used.
 
+Static files are served by WhiteNoise from `static/` even when `DEBUG=false`, so
+`runserver` shows the styled UI with your production-like `.env`. For deployment,
+run `./.venv/bin/python manage.py collectstatic --noinput` once (CI verifies it).
+
 ## Web routes
 
 | Route | Method | Auth | Notes |
 | --- | --- | --- | --- |
+| `/health/` | GET, HEAD | public | `200` when the database answers, else `503` |
 | `/accounts/signup/` | GET, POST | public | email, password, confirm password |
 | `/accounts/signin/` | GET, POST | public | email + password |
 | `/accounts/signout/` | POST | signed in | clears session and token cookies |
@@ -120,7 +129,7 @@ Refresh tokens are not rotated or blacklisted; this is a template starting point
 
 ## Tests
 
-83 tests cover the acceptance criteria. They always run against in-memory SQLite,
+92 tests cover the acceptance criteria. They always run against in-memory SQLite,
 so a `DATABASE_URL` in `.env` never lets tests touch Neon:
 
 ```bash
@@ -135,6 +144,8 @@ so a `DATABASE_URL` in `.env` never lets tests touch Neon:
 - `accounts/tests/test_api_auth.py` — register/login/refresh endpoints, token
   claims, lists + tasks API, per-user isolation.
 - `accounts/tests/test_models.py` — user manager, email normalisation, uniqueness.
+- `todo_list/tests.py` — health endpoint (ok / 503 / HEAD / cache / public) and
+  WhiteNoise serving CSS + JS with `DEBUG` off.
 
 ## CI
 
@@ -143,7 +154,7 @@ so a `DATABASE_URL` in `.env` never lets tests touch Neon:
 | Job | What it does |
 | --- | --- |
 | **Lint** | `ruff check` and `ruff format --check` |
-| **Test** | Python 3.12 / 3.13 / 3.14 matrix: missing-migration check, `manage.py check`, full auth + list suite with coverage (fails under 85%) |
+| **Test** | Python 3.12 / 3.13 / 3.14 matrix: missing-migration check, `manage.py check` (SQLite and Postgres settings), `collectstatic`, full auth + list suite with coverage (fails under 85%) |
 | **CI passed** | Single aggregate check to require in branch protection |
 
 Run the same checks locally:
