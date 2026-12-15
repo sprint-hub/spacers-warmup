@@ -1,6 +1,5 @@
 from django.conf import settings
 from django.db import models
-from django.utils import timezone
 
 
 class TaskList(models.Model):
@@ -27,7 +26,6 @@ class Task(models.Model):
     )
     title = models.CharField(max_length=200)
     completed = models.BooleanField(default=False)
-    due_date = models.DateField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -35,10 +33,3 @@ class Task(models.Model):
 
     def __str__(self):
         return self.title
-
-    @property
-    def is_overdue(self):
-        """Open tasks with a due date strictly before today."""
-        if self.completed or not self.due_date:
-            return False
-        return self.due_date < timezone.localdate()

@@ -4,13 +4,12 @@ from .models import Task, TaskList
 
 
 class TaskListSerializer(serializers.ModelSerializer):
-    is_overdue = serializers.BooleanField(read_only=True)
     task_count = serializers.IntegerField(source="tasks.count", read_only=True)
     open_count = serializers.SerializerMethodField()
 
     class Meta:
         model = TaskList
-        fields = ("id", "task_list", "title", "completed", "due_date", "is_overdue", "created_at")
+        fields = ("id", "name", "task_count", "open_count", "created_at")
         read_only_fields = ("id", "created_at")
 
     def get_open_count(self, task_list):
