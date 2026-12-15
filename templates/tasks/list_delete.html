@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+
+{% block title %}Delete “{{ task_list.name }}” · To-do list{% endblock %}
+
+{% block content %}
+  <p class="crumbs"><a href="{% url 'tasks:list_detail' task_list.pk %}">← {{ task_list.name }}</a></p>
+
+  <h1>Delete “{{ task_list.name }}”?</h1>
+
+  <p class="warning">
+    This deletes the list and its {{ task_count }} task{{ task_count|pluralize }}.
+    This cannot be undone.
+  </p>
+
+  <form method="post" action="{% url 'tasks:list_delete' task_list.pk %}">
+    {% csrf_token %}
+    <div class="form-actions">
+      <button type="submit" class="danger-button">Delete list</button>
+      <a class="button-link" href="{% url 'tasks:list_detail' task_list.pk %}">Cancel</a>
+    </div>
+  </form>
+{% endblock %}

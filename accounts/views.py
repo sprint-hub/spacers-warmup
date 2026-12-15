@@ -22,13 +22,13 @@ def _safe_next_url(request, default):
 
 def _sign_in_response(request, user):
     login(request, user)
-    response = redirect(_safe_next_url(request, reverse("tasks:task_list")))
+    response = redirect(_safe_next_url(request, reverse("tasks:list_index")))
     return attach_token_cookies(response, issue_tokens(user))
 
 
 def signup(request):
     if request.user.is_authenticated:
-        return redirect("tasks:task_list")
+        return redirect("tasks:list_index")
 
     form = SignUpForm(request.POST if request.method == "POST" else None)
     if request.method == "POST" and form.is_valid():
@@ -39,7 +39,7 @@ def signup(request):
 
 def signin(request):
     if request.user.is_authenticated:
-        return redirect("tasks:task_list")
+        return redirect("tasks:list_index")
 
     form = SignInForm(request, data=request.POST if request.method == "POST" else None)
     if request.method == "POST" and form.is_valid():

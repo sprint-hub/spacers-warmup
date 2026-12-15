@@ -2,7 +2,7 @@ from django.contrib.auth import get_user_model
 from django.test import TestCase
 from rest_framework_simplejwt.tokens import AccessToken, RefreshToken
 
-from tasks.models import Task
+from tasks.models import Task, TaskList
 
 User = get_user_model()
 
@@ -123,6 +123,8 @@ class TaskAPIAuthTests(TestCase):
     def setUp(self):
         self.user = User.objects.create_user(email=EMAIL, password=PASSWORD)
         self.other = User.objects.create_user(email="other@example.com", password=PASSWORD)
+        self.list = TaskList.objects.create(name="Mine", owner=self.user)
+        self.other_list = TaskList.objects.create(name="Theirs", owner=self.other)
 
     def auth(self, user):
         token = str(RefreshToken.for_user(user).access_token)
@@ -136,24 +138,85 @@ class TaskAPIAuthTests(TestCase):
         self.assertEqual(response.status_code, 401)
 
     def test_access_token_lists_own_tasks_only(self):
-        Task.objects.create(title="Mine", owner=self.user)
-        Task.objects.create(title="Theirs", owner=self.other)
+        Task.objects.create(title="Mine", task_list=self.list)
+        Task.objects.create(title="Theirs", task_list=self.other_list)
 
         response = self.client.get(self.url, **self.auth(self.user))
         self.assertEqual(response.status_code, 200)
         self.assertEqual([task["title"] for task in response.json()], ["Mine"])
 
-    def test_access_token_creates_task_for_token_owner(self):
+    def test_access_token_creates_task_in_own_list(self):
         response = self.client.post(
             self.url,
-            {"title": "From API"},
+            {"title": "From API", "task_list": self.list.pk},
             content_type="application/json",
             **self.auth(self.user),
         )
         self.assertEqual(response.status_code, 201)
-        self.assertEqual(Task.objects.get(title="From API").owner, self.user)
+        self.assertEqual(Task.objects.get(title="From API").task_list, self.list)
+
+    def test_cannot_create_task_in_another_users_list(self):
+        response = self.client.post(
+            self.url,
+            {"title": "Sneaky", "task_list": self.other_list.pk},
+            content_type="application/json",
+            **self.auth(self.user),
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(Task.objects.count(), 0)
 
     def test_cannot_delete_another_users_task(self):
-        task = Task.objects.create(title="Theirs", owner=self.other)
+        task = Task.objects.create(title="Theirs", task_list=self.other_list)
         response = self.client.delete(f"{self.url}{task.pk}/", **self.auth(self.user))
         self.assertEqual(response.status_code, 404)
+
+
+class ListAPIAuthTests(TestCase):
+    url = "/api/lists/"
+
+    def setUp(self):
+        self.user = User.objects.create_user(email=EMAIL, password=PASSWORD)
+        self.other = User.objects.create_user(email="other@example.com", password=PASSWORD)
+        self.list = TaskList.objects.create(name="Mine", owner=self.user)
+        TaskList.objects.create(name="Theirs", owner=self.other)
+
+    def auth(self, user):
+        token = str(RefreshToken.for_user(user).access_token)
+        return {"HTTP_AUTHORIZATION": f"Bearer {token}"}
+
+    def test_requires_authentication(self):
+        self.assertEqual(self.client.get(self.url).status_code, 401)
+
+    def test_lists_only_own_lists(self):
+        response = self.client.get(self.url, **self.auth(self.user))
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual([row["name"] for row in response.json()], ["Mine"])
+
+    def test_creates_list_owned_by_token_user(self):
+        response = self.client.post(
+            self.url,
+            {"name": "Work"},
+            content_type="application/json",
+            **self.auth(self.user),
+        )
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(TaskList.objects.get(name="Work").owner, self.user)
+
+    def test_renames_list(self):
+        response = self.client.patch(
+            f"{self.url}{self.list.pk}/",
+            {"name": "Food"},
+            content_type="application/json",
+            **self.auth(self.user),
+        )
+        self.assertEqual(response.status_code, 200)
+        self.list.refresh_from_db()
+        self.assertEqual(self.list.name, "Food")
+
+    def test_cannot_touch_another_users_list(self):
+        other = TaskList.objects.get(name="Theirs")
+        for method in (self.client.get, self.client.delete):
+            with self.subTest(method=method.__name__):
+                response = method(f"{self.url}{other.pk}/", **self.auth(self.user))
+                self.assertEqual(response.status_code, 404)
+        self.assertTrue(TaskList.objects.filter(pk=other.pk).exists())

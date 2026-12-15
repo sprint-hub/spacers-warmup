@@ -59,9 +59,9 @@ jobs:
       - name: Django system check
         run: python manage.py check --fail-level ERROR
 
-      - name: Run auth + task tests with coverage
+      - name: Run auth + list tests with coverage
         run: |
-          coverage run manage.py test --verbosity 2
+          coverage run manage.py test --verbosity 2 --settings=todo_list.settings_test
           coverage report --fail-under=85
 
   # Single required status check for branch protection, so the matrix

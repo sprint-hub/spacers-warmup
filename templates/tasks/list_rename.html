@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+
+{% block title %}Rename “{{ task_list.name }}” · To-do list{% endblock %}
+
+{% block content %}
+  <p class="crumbs"><a href="{% url 'tasks:list_detail' task_list.pk %}">← {{ task_list.name }}</a></p>
+
+  <h1>Rename list</h1>
+
+  <form class="stack" method="post" action="{% url 'tasks:list_rename' task_list.pk %}">
+    {% csrf_token %}
+    <div class="field">
+      <label for="{{ form.name.id_for_label }}">List name</label>
+      {{ form.name }}
+      {% for error in form.name.errors %}
+        <p class="error">{{ error }}</p>
+      {% endfor %}
+    </div>
+    <div class="form-actions">
+      <button type="submit" class="primary">Save</button>
+      <a class="button-link" href="{% url 'tasks:list_detail' task_list.pk %}">Cancel</a>
+    </div>
+  </form>
+{% endblock %}

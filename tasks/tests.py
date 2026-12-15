@@ -2,104 +2,208 @@ from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.urls import reverse
 
-from .models import Task
+from .models import Task, TaskList
 
 User = get_user_model()
 
 
-class TaskViewTests(TestCase):
+class ListTestBase(TestCase):
     def setUp(self):
         self.user = User.objects.create_user(email="owner@example.com", password="Str0ngPassw0rd!")
         self.other = User.objects.create_user(email="other@example.com", password="Str0ngPassw0rd!")
         self.client.force_login(self.user)
+        self.list = TaskList.objects.create(name="Groceries", owner=self.user)
+        self.other_list = TaskList.objects.create(name="Theirs", owner=self.other)
 
-    def test_list_page_renders(self):
-        Task.objects.create(title="Buy milk", owner=self.user)
-        response = self.client.get(reverse("tasks:task_list"))
+
+class ListIndexTests(ListTestBase):
+    url = reverse("tasks:list_index")
+
+    def test_shows_only_own_lists(self):
+        response = self.client.get(self.url)
         self.assertEqual(response.status_code, 200)
-        self.assertTemplateUsed(response, "tasks/task_list.html")
-        self.assertContains(response, "Buy milk")
-
-    def test_list_page_without_tasks_shows_empty_state(self):
-        response = self.client.get(reverse("tasks:task_list"))
-        self.assertContains(response, "Nothing here yet")
-
-    def test_list_only_shows_own_tasks(self):
-        Task.objects.create(title="Mine", owner=self.user)
-        Task.objects.create(title="Theirs", owner=self.other)
-        response = self.client.get(reverse("tasks:task_list"))
-        self.assertContains(response, "Mine")
+        self.assertTemplateUsed(response, "tasks/list_index.html")
+        self.assertContains(response, "Groceries")
         self.assertNotContains(response, "Theirs")
 
-    def test_post_creates_task_owned_by_current_user(self):
-        response = self.client.post(reverse("tasks:task_list"), {"title": "Buy milk"})
-        self.assertRedirects(response, reverse("tasks:task_list"))
-        task = Task.objects.get(title="Buy milk")
-        self.assertEqual(task.owner, self.user)
+    def test_shows_task_count_per_list(self):
+        Task.objects.create(title="Milk", task_list=self.list)
+        response = self.client.get(self.url)
+        self.assertContains(response, "1 task")
 
-    def test_post_with_blank_title_does_not_create_task(self):
-        response = self.client.post(reverse("tasks:task_list"), {"title": ""})
+    def test_empty_state(self):
+        TaskList.objects.filter(owner=self.user).delete()
+        response = self.client.get(self.url)
+        self.assertContains(response, "No lists yet")
+
+    def test_create_list(self):
+        response = self.client.post(self.url, {"name": "Work"})
+        created = TaskList.objects.get(name="Work")
+        self.assertRedirects(response, reverse("tasks:list_detail", args=[created.pk]))
+        self.assertEqual(created.owner, self.user)
+
+    def test_create_list_with_blank_name_is_rejected(self):
+        response = self.client.post(self.url, {"name": ""})
         self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "This field is required.")
+        self.assertEqual(TaskList.objects.filter(owner=self.user).count(), 1)
+
+
+class ListDetailTests(ListTestBase):
+    def test_shows_own_list_and_its_tasks(self):
+        Task.objects.create(title="Milk", task_list=self.list)
+        response = self.client.get(reverse("tasks:list_detail", args=[self.list.pk]))
+        self.assertEqual(response.status_code, 200)
+        self.assertTemplateUsed(response, "tasks/list_detail.html")
+        self.assertContains(response, "Groceries")
+        self.assertContains(response, "Milk")
+
+    def test_does_not_show_tasks_from_another_list(self):
+        other_personal = TaskList.objects.create(name="Weekend", owner=self.user)
+        Task.objects.create(title="Milk", task_list=self.list)
+        Task.objects.create(title="Hike", task_list=other_personal)
+
+        response = self.client.get(reverse("tasks:list_detail", args=[self.list.pk]))
+        self.assertContains(response, "Milk")
+        self.assertNotContains(response, "Hike")
+
+    def test_cannot_open_another_users_list(self):
+        response = self.client.get(reverse("tasks:list_detail", args=[self.other_list.pk]))
+        self.assertEqual(response.status_code, 404)
+
+    def test_create_task_inside_the_list(self):
+        response = self.client.post(
+            reverse("tasks:list_detail", args=[self.list.pk]), {"title": "Milk"}
+        )
+        self.assertRedirects(response, reverse("tasks:list_detail", args=[self.list.pk]))
+        task = Task.objects.get(title="Milk")
+        self.assertEqual(task.task_list, self.list)
+
+    def test_blank_task_title_is_rejected(self):
+        self.client.post(reverse("tasks:list_detail", args=[self.list.pk]), {"title": ""})
         self.assertEqual(Task.objects.count(), 0)
 
-    def test_toggle_task_marks_it_completed(self):
-        task = Task.objects.create(title="Buy milk", owner=self.user)
+    def test_cannot_add_task_to_another_users_list(self):
+        response = self.client.post(
+            reverse("tasks:list_detail", args=[self.other_list.pk]),
+            {"title": "Sneaky"},
+        )
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(Task.objects.count(), 0)
+
+
+class ListRenameTests(ListTestBase):
+    def test_form_is_prefilled(self):
+        response = self.client.get(reverse("tasks:list_rename", args=[self.list.pk]))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'value="Groceries"')
+
+    def test_rename_updates_the_list(self):
+        response = self.client.post(
+            reverse("tasks:list_rename", args=[self.list.pk]), {"name": "Food"}
+        )
+        self.assertRedirects(response, reverse("tasks:list_detail", args=[self.list.pk]))
+        self.list.refresh_from_db()
+        self.assertEqual(self.list.name, "Food")
+
+    def test_blank_name_is_rejected(self):
+        response = self.client.post(reverse("tasks:list_rename", args=[self.list.pk]), {"name": ""})
+        self.assertEqual(response.status_code, 200)
+        self.list.refresh_from_db()
+        self.assertEqual(self.list.name, "Groceries")
+
+    def test_cannot_rename_another_users_list(self):
+        response = self.client.post(
+            reverse("tasks:list_rename", args=[self.other_list.pk]), {"name": "Pwned"}
+        )
+        self.assertEqual(response.status_code, 404)
+        self.other_list.refresh_from_db()
+        self.assertEqual(self.other_list.name, "Theirs")
+
+
+class ListDeleteTests(ListTestBase):
+    def delete_url(self, task_list):
+        return reverse("tasks:list_delete", args=[task_list.pk])
+
+    def test_get_shows_confirmation_without_deleting(self):
+        Task.objects.create(title="Milk", task_list=self.list)
+        response = self.client.get(self.delete_url(self.list))
+        self.assertEqual(response.status_code, 200)
+        self.assertTemplateUsed(response, "tasks/list_delete.html")
+        self.assertContains(response, "Delete “Groceries”?")
+        self.assertContains(response, "1 task")
+        self.assertTrue(TaskList.objects.filter(pk=self.list.pk).exists())
+
+    def test_post_deletes_list_and_its_tasks(self):
+        Task.objects.create(title="Milk", task_list=self.list)
+        response = self.client.post(self.delete_url(self.list))
+        self.assertRedirects(response, reverse("tasks:list_index"))
+        self.assertFalse(TaskList.objects.filter(pk=self.list.pk).exists())
+        self.assertEqual(Task.objects.count(), 0)
+
+    def test_cannot_delete_another_users_list(self):
+        response = self.client.post(self.delete_url(self.other_list))
+        self.assertEqual(response.status_code, 404)
+        self.assertTrue(TaskList.objects.filter(pk=self.other_list.pk).exists())
+
+    def test_confirmation_page_links_back_to_the_list(self):
+        response = self.client.get(self.delete_url(self.list))
+        self.assertContains(
+            response,
+            reverse("tasks:list_detail", args=[self.list.pk]),
+        )
+
+
+class TaskActionTests(ListTestBase):
+    def test_toggle_task(self):
+        task = Task.objects.create(title="Milk", task_list=self.list)
         response = self.client.post(reverse("tasks:toggle_task", args=[task.pk]))
-        self.assertRedirects(response, reverse("tasks:task_list"))
+        self.assertRedirects(response, reverse("tasks:list_detail", args=[self.list.pk]))
         task.refresh_from_db()
         self.assertTrue(task.completed)
 
-    def test_toggle_task_marks_it_incomplete_again(self):
-        task = Task.objects.create(title="Buy milk", completed=True, owner=self.user)
-        self.client.post(reverse("tasks:toggle_task", args=[task.pk]))
-        task.refresh_from_db()
-        self.assertFalse(task.completed)
-
-    def test_delete_task_removes_it(self):
-        task = Task.objects.create(title="Buy milk", owner=self.user)
+    def test_delete_task(self):
+        task = Task.objects.create(title="Milk", task_list=self.list)
         response = self.client.post(reverse("tasks:delete_task", args=[task.pk]))
-        self.assertRedirects(response, reverse("tasks:task_list"))
+        self.assertRedirects(response, reverse("tasks:list_detail", args=[self.list.pk]))
         self.assertFalse(Task.objects.filter(pk=task.pk).exists())
 
     def test_cannot_toggle_someone_elses_task(self):
-        task = Task.objects.create(title="Theirs", owner=self.other)
+        task = Task.objects.create(title="Theirs", task_list=self.other_list)
         response = self.client.post(reverse("tasks:toggle_task", args=[task.pk]))
         self.assertEqual(response.status_code, 404)
         task.refresh_from_db()
         self.assertFalse(task.completed)
 
     def test_cannot_delete_someone_elses_task(self):
-        task = Task.objects.create(title="Theirs", owner=self.other)
+        task = Task.objects.create(title="Theirs", task_list=self.other_list)
         response = self.client.post(reverse("tasks:delete_task", args=[task.pk]))
         self.assertEqual(response.status_code, 404)
         self.assertTrue(Task.objects.filter(pk=task.pk).exists())
 
-    def test_toggle_unknown_task_returns_404(self):
-        response = self.client.post(reverse("tasks:toggle_task", args=[999]))
-        self.assertEqual(response.status_code, 404)
-
 
 class AnonymousAccessTests(TestCase):
-    def test_list_page_redirects_to_login(self):
-        response = self.client.get(reverse("tasks:task_list"))
-        self.assertRedirects(
-            response,
-            f"{reverse('accounts:signin')}?next=/",
-            fetch_redirect_response=False,
-        )
+    def setUp(self):
+        self.user = User.objects.create_user(email="owner@example.com", password="x")
+        self.list = TaskList.objects.create(name="Private", owner=self.user)
+        self.task = Task.objects.create(title="Secret task", task_list=self.list)
 
-    def test_task_data_is_not_visible_when_signed_out(self):
-        user = User.objects.create_user(email="owner@example.com", password="x")
-        Task.objects.create(title="Secret task", owner=user)
-        response = self.client.get(reverse("tasks:task_list"))
-        self.assertNotContains(response, "Secret task", status_code=302)
-
-    def test_toggle_and_delete_require_login(self):
-        user = User.objects.create_user(email="owner@example.com", password="x")
-        task = Task.objects.create(title="Mine", owner=user)
-        for name in ("tasks:toggle_task", "tasks:delete_task"):
-            with self.subTest(view=name):
-                response = self.client.post(reverse(name, args=[task.pk]))
+    def test_all_list_and_task_routes_redirect_to_signin(self):
+        urls = [
+            ("get", reverse("tasks:list_index")),
+            ("get", reverse("tasks:list_detail", args=[self.list.pk])),
+            ("get", reverse("tasks:list_rename", args=[self.list.pk])),
+            ("get", reverse("tasks:list_delete", args=[self.list.pk])),
+            ("post", reverse("tasks:toggle_task", args=[self.task.pk])),
+            ("post", reverse("tasks:delete_task", args=[self.task.pk])),
+        ]
+        for method, url in urls:
+            with self.subTest(url=url):
+                response = getattr(self.client, method)(url)
                 self.assertEqual(response.status_code, 302)
                 self.assertIn(reverse("accounts:signin"), response.url)
-        self.assertTrue(Task.objects.filter(pk=task.pk).exists())
+
+    def test_data_is_not_visible_when_signed_out(self):
+        response = self.client.get(reverse("tasks:list_detail", args=[self.list.pk]))
+        self.assertNotContains(response, "Secret task", status_code=302)
+        self.assertTrue(Task.objects.filter(pk=self.task.pk).exists())

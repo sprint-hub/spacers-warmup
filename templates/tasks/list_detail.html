@@ -1,15 +1,26 @@
 {% extends "base.html" %}
 
-{% block title %}To-do list{% endblock %}
+{% block title %}{{ task_list.name }} · To-do list{% endblock %}
 
 {% block content %}
-  <h1>To-do list</h1>
+  <p class="crumbs"><a href="{% url 'tasks:list_index' %}">← All lists</a></p>
 
-  <form class="add-form" method="post" action="{% url 'tasks:task_list' %}">
+  <div class="page-head">
+    <h1>{{ task_list.name }}</h1>
+    <span class="actions">
+      <a class="button-link" href="{% url 'tasks:list_rename' task_list.pk %}">Rename</a>
+      <a class="button-link danger" href="{% url 'tasks:list_delete' task_list.pk %}">Delete</a>
+    </span>
+  </div>
+
+  <form class="add-form" method="post" action="{% url 'tasks:list_detail' task_list.pk %}">
     {% csrf_token %}
     {{ form.title }}
     <button type="submit">Add</button>
   </form>
+  {% for error in form.title.errors %}
+    <p class="error">{{ error }}</p>
+  {% endfor %}
 
   {% if tasks %}
     <ul class="tasks">
@@ -30,6 +41,6 @@
       {% endfor %}
     </ul>
   {% else %}
-    <p class="empty">Nothing here yet — add your first task above.</p>
+    <p class="empty">No tasks in this list yet.</p>
   {% endif %}
 {% endblock %}

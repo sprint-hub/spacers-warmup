@@ -10,7 +10,7 @@
 </head>
 <body>
   <header class="topbar">
-    <a class="brand" href="{% url 'tasks:task_list' %}">To-do list</a>
+    <a class="brand" href="{% url 'tasks:list_index' %}">To-do list</a>
     <nav class="nav">
       {% if user.is_authenticated %}
         <span class="who">{{ user.email }}</span>

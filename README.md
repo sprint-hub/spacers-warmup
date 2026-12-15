@@ -7,7 +7,9 @@ A basic Django to-do list with email/password authentication and a JWT API.
 ## Features
 
 - Email + password sign up (with password confirmation) and sign in — no username.
-- Per-user to-do lists: each account only ever sees its own tasks.
+- Lists per user: create, rename, and delete with a confirmation step.
+  Each account only ever sees and touches its own lists.
+- Tasks live inside lists; deleting a list deletes its tasks.
 - HTML pages use Django sessions, so you stay signed in across refreshes until you
   sign out or the session expires (2 weeks by default).
 - API clients use JWT access + refresh tokens (access 15 min, refresh 7 days).
@@ -23,12 +25,14 @@ A basic Django to-do list with email/password authentication and a JWT API.
 ```
 To-do-list/
 ├── manage.py
+├── .env.example           # copy to .env, fill in Neon credentials
 ├── requirements.txt
 ├── requirements-dev.txt   # lint + coverage tooling
 ├── pyproject.toml         # ruff and coverage config
 ├── .github/workflows/
 │   └── ci.yml             # CI pipeline
 ├── todo_list/             # project config (settings, urls, wsgi/asgi)
+│   └── settings_test.py   # in-memory SQLite for tests
 ├── accounts/              # custom User model, auth views/forms, JWT API
 │   ├── models.py          # User with email as USERNAME_FIELD
 │   ├── forms.py           # SignUpForm, SignInForm
@@ -36,11 +40,11 @@ To-do-list/
 │   ├── tokens.py          # JWT issuing + HttpOnly cookie helpers
 │   ├── api_views.py       # /api/auth/register|login
 │   └── tests/             # model, web auth, session, API tests
-├── tasks/                 # Task model (owned by a user), web views, DRF API
+├── tasks/                 # TaskList + Task models, web views, DRF API
 ├── templates/             # project-level templates
 │   ├── base.html
 │   ├── accounts/          # signin, signup, shared form partial
-│   └── tasks/task_list.html
+│   └── tasks/             # list index, detail, rename, delete
 ├── static/css/style.css
 ├── static/js/password-toggle.js   # show/hide password buttons
 └── .venv/                 # virtual environment
@@ -59,6 +63,20 @@ Create the first account at http://127.0.0.1:8000/accounts/signup/, or make an
 admin user with `./.venv/bin/python manage.py createsuperuser` (email + password)
 for http://127.0.0.1:8000/admin/.
 
+## Configuration
+
+Settings read `SECRET_KEY`, `DEBUG`, `ALLOWED_HOSTS` and `DATABASE_URL` from the
+environment. For local development, copy `.env.example` to `.env` and fill it in
+(real environment variables take precedence). Development defaults apply when the
+variables are absent, so the project also runs with no `.env` at all.
+
+```bash
+cp .env.example .env
+```
+
+With `DATABASE_URL` set to your Neon connection string, `manage.py migrate` and
+`runserver` use Neon; without it, the local `db.sqlite3` is used.
+
 ## Web routes
 
 | Route | Method | Auth | Notes |
@@ -66,8 +84,11 @@ for http://127.0.0.1:8000/admin/.
 | `/accounts/signup/` | GET, POST | public | email, password, confirm password |
 | `/accounts/signin/` | GET, POST | public | email + password |
 | `/accounts/signout/` | POST | signed in | clears session and token cookies |
-| `/` | GET, POST | required | list / add tasks |
-| `/<id>/toggle/`, `/<id>/delete/` | POST | required | own tasks only |
+| `/` | GET, POST | required | all of your lists; create a list |
+| `/lists/<id>/` | GET, POST | required | one list and its tasks; add a task |
+| `/lists/<id>/rename/` | GET, POST | required | rename a list |
+| `/lists/<id>/delete/` | GET, POST | required | confirmation page, then delete |
+| `/tasks/<id>/toggle/`, `/tasks/<id>/delete/` | POST | required | own tasks only |
 
 Unauthenticated requests to protected routes return `302` to
 `/accounts/signin/?next=<originally requested path>`.
@@ -81,7 +102,9 @@ JWT access + refresh tokens, sent as `Authorization: Bearer <access>`.
 | `/api/auth/register/` | POST | `email`, `password`, `password_confirm` | `201` + `access`, `refresh`, `user` |
 | `/api/auth/login/` | POST | `email`, `password` | `200` + `access`, `refresh`, `user` |
 | `/api/auth/refresh/` | POST | `refresh` | `200` + new `access` |
-| `/api/tasks/` | GET, POST | `title` on create | own tasks only |
+| `/api/lists/` | GET, POST | `name` on create | own lists, with `task_count` |
+| `/api/lists/<id>/` | GET, PUT, PATCH, DELETE | | own lists only, `404` otherwise |
+| `/api/tasks/` | GET, POST | `title`, `task_list` on create | own tasks only |
 | `/api/tasks/<id>/` | GET, PUT, PATCH, DELETE | | own tasks only, `404` otherwise |
 
 Example:
@@ -97,21 +120,21 @@ Refresh tokens are not rotated or blacklisted; this is a template starting point
 
 ## Tests
 
-66 tests cover the acceptance criteria:
+83 tests cover the acceptance criteria. They always run against in-memory SQLite,
+so a `DATABASE_URL` in `.env` never lets tests touch Neon:
 
 ```bash
-./.venv/bin/python manage.py test
+./.venv/bin/python manage.py test --settings=todo_list.settings_test
 ```
 
+- `tasks/tests.py` — list create/rename/delete with confirmation, per-user
+  isolation, task creation inside a list, cascade delete, anonymous redirects.
 - `accounts/tests/test_web_auth.py` — sign up, duplicate/invalid input, sign in,
   wrong credentials, session persistence across requests and a new browser
-  session, sign out, `next` handling.
+  session, sign out, `next` handling, password toggle markup.
 - `accounts/tests/test_api_auth.py` — register/login/refresh endpoints, token
-  claims, protected API access, per-user isolation.
+  claims, lists + tasks API, per-user isolation.
 - `accounts/tests/test_models.py` — user manager, email normalisation, uniqueness.
-- `tasks/tests.py` — per-user task CRUD and redirects for anonymous visitors.
-- `accounts/tests/test_web_auth.py` also asserts the password toggle is rendered
-  once per password field and that the buttons cannot submit the form.
 
 ## CI
 
@@ -120,7 +143,7 @@ Refresh tokens are not rotated or blacklisted; this is a template starting point
 | Job | What it does |
 | --- | --- |
 | **Lint** | `ruff check` and `ruff format --check` |
-| **Test** | Python 3.12 / 3.13 / 3.14 matrix: missing-migration check, `manage.py check`, full auth + task suite with coverage (fails under 85%) |
+| **Test** | Python 3.12 / 3.13 / 3.14 matrix: missing-migration check, `manage.py check`, full auth + list suite with coverage (fails under 85%) |
 | **CI passed** | Single aggregate check to require in branch protection |
 
 Run the same checks locally:
@@ -129,7 +152,8 @@ Run the same checks locally:
 ./.venv/bin/ruff check .
 ./.venv/bin/ruff format --check .
 ./.venv/bin/python manage.py makemigrations --check --dry-run
-./.venv/bin/coverage run manage.py test && ./.venv/bin/coverage report --fail-under=85
+./.venv/bin/coverage run manage.py test --settings=todo_list.settings_test
+./.venv/bin/coverage report --fail-under=85
 ```
 
 ## Common commands
@@ -137,9 +161,6 @@ Run the same checks locally:
 ```bash
 ./.venv/bin/python manage.py makemigrations   # after changing models
 ./.venv/bin/python manage.py migrate
-./.venv/bin/python manage.py test
+./.venv/bin/python manage.py test --settings=todo_list.settings_test
 ./.venv/bin/python manage.py createsuperuser
 ```
-
-
-
