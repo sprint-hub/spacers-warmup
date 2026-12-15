@@ -18,14 +18,8 @@ class TaskListForm(forms.ModelForm):
 class TaskForm(forms.ModelForm):
     class Meta:
         model = Task
-        fields = ["title", "due_date"]
+        fields = ["title"]
         widgets = {
-            "title": forms.TextInput(
-                attrs={"placeholder": "What needs doing?", "autofocus": True}
-            ),
-            "due_date": forms.DateInput(
-                attrs={"type": "date", "aria-label": "Due date"},
-                format="%Y-%m-%d",
-            ),
+            "title": forms.TextInput(attrs={"placeholder": "What needs doing?", "autofocus": True})
         }
-        labels = {"title": "", "due_date": "Due date (optional)"}
+        labels = {"title": ""}
