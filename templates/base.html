@@ -5,13 +5,26 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}To-do list{% endblock %}</title>
+  <script>
+    (function () {
+      const theme = localStorage.getItem("theme");
+      if (theme === "dark" || (!theme && window.matchMedia("(prefers-color-scheme: dark)").matches)) {
+        document.documentElement.dataset.theme = "dark";
+      }
+    })();
+  </script>
   <link rel="stylesheet" href="{% static 'css/style.css' %}">
   <script src="{% static 'js/password-toggle.js' %}" defer></script>
+  <script src="{% static 'js/theme-toggle.js' %}" defer></script>
 </head>
 <body>
   <header class="topbar">
     <a class="brand" href="{% url 'tasks:list_index' %}">To-do list</a>
     <nav class="nav">
+      <button class="theme-toggle" type="button" data-theme-toggle aria-label="Use dark mode">
+        <span aria-hidden="true">☾</span>
+        <span data-theme-label>Dark mode</span>
+      </button>
       {% if user.is_authenticated %}
         <span class="who">{{ user.email }}</span>
         <form method="post" action="{% url 'accounts:signout' %}">
