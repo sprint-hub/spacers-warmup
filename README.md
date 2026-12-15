@@ -7,7 +7,12 @@ A basic Django to-do list with email/password authentication and a JWT API.
 ## Features
 
 - Email + password sign up (with password confirmation) and sign in — no username.
-- Per-user to-do lists: each account only ever sees its own tasks.
+- Lists per user: create, rename, and delete with a confirmation step.
+  Each account only ever sees and touches its own lists.
+- Tasks live inside lists; deleting a list deletes its tasks.
+- Add, edit and delete items; mark them done and undone again. Done items stay
+  in place, struck through and muted, so the list does not jump around.
+- Every list shows how many of its items are still open.
 - HTML pages use Django sessions, so you stay signed in across refreshes until you
   sign out or the session expires (2 weeks by default).
 - API clients use JWT access + refresh tokens (access 15 min, refresh 7 days).
@@ -17,13 +22,17 @@ A basic Django to-do list with email/password authentication and a JWT API.
   mismatched passwords and weak passwords.
 - A show/hide password toggle on every password field (keyboard accessible,
   `aria-pressed` state, focus stays in the field).
+- Static files (CSS, JS) are served by WhiteNoise, so the UI renders the same
+  locally and in production.
+- `GET /health/` liveness/readiness probe: checks the database with `SELECT 1`,
+  returns `200 {"status": "ok", "database": "ok"}` or `503` with `"error"`.
 
 ## Structure
 
 ```
 To-do-list/
 ├── manage.py
-├── .env.example           # copy to .env
+├── .env.example           # copy to .env, fill in Neon credentials
 ├── requirements.txt
 ├── requirements-dev.txt   # lint + coverage tooling
 ├── pyproject.toml         # ruff and coverage config
@@ -40,11 +49,11 @@ To-do-list/
 │   ├── tokens.py          # JWT issuing + HttpOnly cookie helpers
 │   ├── api_views.py       # /api/auth/register|login
 │   └── tests/             # model, web auth, session, API tests
-├── tasks/                 # Task model (owned by a user), web views, DRF API
+├── tasks/                 # TaskList + Task models, web views, DRF API
 ├── templates/             # project-level templates
 │   ├── base.html
 │   ├── accounts/          # signin, signup, shared form partial
-│   └── tasks/task_list.html
+│   └── tasks/             # list index, detail, rename, delete, item edit
 ├── static/css/style.css
 ├── static/js/password-toggle.js   # show/hide password buttons
 └── .venv/                 # virtual environment
@@ -66,7 +75,9 @@ for http://127.0.0.1:8000/admin/.
 ## Configuration
 
 Configuration comes from environment variables, loaded from `.env` in the project
-root for local development (real environment variables take precedence).
+root for local development (real environment variables take precedence). Settings
+accept a `DJANGO_`-prefixed name and fall back to the unprefixed one, so both the
+provided `.env` and older files keep working.
 
 ```bash
 cp .env.example .env    # then edit it
@@ -78,6 +89,9 @@ cp .env.example .env    # then edit it
 | `DJANGO_DEBUG` | `true` | set `false` in production |
 | `DJANGO_ALLOWED_HOSTS` | `127.0.0.1,localhost` | comma-separated host names |
 | `DATABASE_URL` | local SQLite | Postgres/Neon connection string |
+
+`SECRET_KEY`, `DEBUG` and `ALLOWED_HOSTS` without the prefix are honoured as
+fallbacks, so an existing `.env` using those names needs no changes.
 
 ### Neon Postgres
 
@@ -99,6 +113,12 @@ If the Neon host ends in `-pooler` and you see prepared-statement errors, either
 use the direct (non-pooled) host or set
 `"OPTIONS": {"prepare_threshold": None}` for the database.
 
+### Static files
+
+WhiteNoise serves `static/` whether `DEBUG` is on or off, so `runserver` shows the
+styled UI with your production-like `.env`. For deployment, run
+`./.venv/bin/python manage.py collectstatic --noinput` once (CI verifies it).
+
 ### Health check
 
 `GET /health/` (also `HEAD`) returns JSON and needs no auth:
@@ -115,12 +135,16 @@ Responses are marked `no-store`. Point your platform's health check at `/health/
 
 | Route | Method | Auth | Notes |
 | --- | --- | --- | --- |
-| `/health/` | GET, HEAD | public | liveness/readiness probe |
+| `/health/` | GET, HEAD | public | `200` when the database answers, else `503` |
 | `/accounts/signup/` | GET, POST | public | email, password, confirm password |
 | `/accounts/signin/` | GET, POST | public | email + password |
 | `/accounts/signout/` | POST | signed in | clears session and token cookies |
-| `/` | GET, POST | required | list / add tasks |
-| `/<id>/toggle/`, `/<id>/delete/` | POST | required | own tasks only |
+| `/` | GET, POST | required | all of your lists; create a list |
+| `/lists/<id>/` | GET, POST | required | one list and its tasks; add a task |
+| `/lists/<id>/rename/` | GET, POST | required | rename a list |
+| `/lists/<id>/delete/` | GET, POST | required | confirmation page, then delete |
+| `/tasks/<id>/edit/` | GET, POST | required | edit an item's text |
+| `/tasks/<id>/toggle/`, `/tasks/<id>/delete/` | POST | required | own tasks only |
 
 Unauthenticated requests to protected routes return `302` to
 `/accounts/signin/?next=<originally requested path>`.
@@ -134,7 +158,9 @@ JWT access + refresh tokens, sent as `Authorization: Bearer <access>`.
 | `/api/auth/register/` | POST | `email`, `password`, `password_confirm` | `201` + `access`, `refresh`, `user` |
 | `/api/auth/login/` | POST | `email`, `password` | `200` + `access`, `refresh`, `user` |
 | `/api/auth/refresh/` | POST | `refresh` | `200` + new `access` |
-| `/api/tasks/` | GET, POST | `title` on create | own tasks only |
+| `/api/lists/` | GET, POST | `name` on create | own lists, with `task_count` and `open_count` |
+| `/api/lists/<id>/` | GET, PUT, PATCH, DELETE | | own lists only, `404` otherwise |
+| `/api/tasks/` | GET, POST | `title`, `task_list` on create | own tasks only |
 | `/api/tasks/<id>/` | GET, PUT, PATCH, DELETE | | own tasks only, `404` otherwise |
 
 Example:
@@ -150,22 +176,24 @@ Refresh tokens are not rotated or blacklisted; this is a template starting point
 
 ## Tests
 
-72 tests cover the acceptance criteria. Tests always use in-memory SQLite via
-`todo_list/settings_test.py`, so they never touch Neon:
+102 tests cover the acceptance criteria. They always run against in-memory SQLite,
+so a `DATABASE_URL` in `.env` never lets tests touch Neon:
 
 ```bash
 ./.venv/bin/python manage.py test --settings=todo_list.settings_test
 ```
 
+- `tasks/tests.py` — list create/rename/delete with confirmation, per-user
+  isolation, task add/edit/toggle/delete, open-item counts, done styling,
+  cascade delete, anonymous redirects.
 - `accounts/tests/test_web_auth.py` — sign up, duplicate/invalid input, sign in,
   wrong credentials, session persistence across requests and a new browser
   session, sign out, `next` handling, password toggle markup.
 - `accounts/tests/test_api_auth.py` — register/login/refresh endpoints, token
-  claims, protected API access, per-user isolation.
+  claims, lists + tasks API, per-user isolation.
 - `accounts/tests/test_models.py` — user manager, email normalisation, uniqueness.
-- `tasks/tests.py` — per-user task CRUD and redirects for anonymous visitors.
-- `todo_list/tests.py` — health endpoint: `200`/`503`, public access, `HEAD`
-  allowed, `POST` rejected, `no-store` caching.
+- `todo_list/tests.py` — health endpoint (ok / 503 / HEAD / cache / public) and
+  WhiteNoise serving CSS + JS with `DEBUG` off.
 
 ## CI
 
@@ -174,7 +202,7 @@ Refresh tokens are not rotated or blacklisted; this is a template starting point
 | Job | What it does |
 | --- | --- |
 | **Lint** | `ruff check` and `ruff format --check` |
-| **Test** | Python 3.12 / 3.13 / 3.14 matrix: missing-migration check, `manage.py check` (SQLite and a Postgres/Neon URL), full auth + task suite with coverage (fails under 85%) |
+| **Test** | Python 3.12 / 3.13 / 3.14 matrix: missing-migration check, `manage.py check` (SQLite and Postgres settings), `collectstatic`, full auth + list suite with coverage (fails under 85%) |
 | **CI passed** | Single aggregate check to require in branch protection |
 
 Run the same checks locally:

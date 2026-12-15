@@ -1,5 +1,6 @@
 from unittest import mock
 
+from django.contrib.staticfiles import finders
 from django.db import OperationalError
 from django.test import TestCase
 
@@ -40,3 +41,20 @@ class HealthCheckTests(TestCase):
 
         self.assertEqual(response.status_code, 503)
         self.assertEqual(response.json(), {"status": "error", "database": "error"})
+
+
+class StaticFilesTests(TestCase):
+    """WhiteNoise must serve assets even when DEBUG is off (settings_test sets it)."""
+
+    def test_stylesheet_is_served(self):
+        response = self.client.get("/static/css/style.css")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("text/css", response["Content-Type"])
+
+    def test_password_toggle_script_is_served(self):
+        response = self.client.get("/static/js/password-toggle.js")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("javascript", response["Content-Type"])
+
+    def test_static_files_are_found_by_the_finder(self):
+        self.assertIsNotNone(finders.find("css/style.css"))

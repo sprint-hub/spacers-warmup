@@ -1,20 +1,46 @@
 from rest_framework import serializers, viewsets
 
-from .models import Task
+from .models import Task, TaskList
+
+
+class TaskListSerializer(serializers.ModelSerializer):
+    task_count = serializers.IntegerField(source="tasks.count", read_only=True)
+    open_count = serializers.SerializerMethodField()
+
+    class Meta:
+        model = TaskList
+        fields = ("id", "name", "task_count", "open_count", "created_at")
+        read_only_fields = ("id", "created_at")
+
+    def get_open_count(self, task_list):
+        return task_list.tasks.filter(completed=False).count()
 
 
 class TaskSerializer(serializers.ModelSerializer):
     class Meta:
         model = Task
-        fields = ("id", "title", "completed", "created_at")
+        fields = ("id", "task_list", "title", "completed", "created_at")
         read_only_fields = ("id", "created_at")
+
+    def validate_task_list(self, value):
+        request = self.context["request"]
+        if value.owner_id != request.user.pk:
+            raise serializers.ValidationError("List not found.")
+        return value
+
+
+class TaskListViewSet(viewsets.ModelViewSet):
+    serializer_class = TaskListSerializer
+
+    def get_queryset(self):
+        return TaskList.objects.filter(owner=self.request.user)
+
+    def perform_create(self, serializer):
+        serializer.save(owner=self.request.user)
 
 
 class TaskViewSet(viewsets.ModelViewSet):
     serializer_class = TaskSerializer
 
     def get_queryset(self):
-        return Task.objects.filter(owner=self.request.user)
-
-    def perform_create(self, serializer):
-        serializer.save(owner=self.request.user)
+        return Task.objects.filter(task_list__owner=self.request.user)

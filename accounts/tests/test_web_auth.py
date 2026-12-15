@@ -25,7 +25,7 @@ class SignUpTests(TestCase):
 
     def test_success_creates_user_and_signs_in(self):
         response = self.client.post(self.url, self.signup_payload)
-        self.assertRedirects(response, reverse("tasks:task_list"))
+        self.assertRedirects(response, reverse("tasks:list_index"))
         user = User.objects.get(email=EMAIL)
         self.assertTrue(user.check_password(PASSWORD))
         self.assertEqual(self.client.session["_auth_user_id"], str(user.pk))
@@ -84,7 +84,7 @@ class SignUpTests(TestCase):
         user = User.objects.create_user(email=EMAIL, password=PASSWORD)
         self.client.force_login(user)
         response = self.client.get(self.url)
-        self.assertRedirects(response, reverse("tasks:task_list"))
+        self.assertRedirects(response, reverse("tasks:list_index"))
 
 
 class SignInTests(TestCase):
@@ -100,7 +100,7 @@ class SignInTests(TestCase):
 
     def test_success_signs_in_with_email_and_password(self):
         response = self.client.post(self.url, {"username": EMAIL, "password": PASSWORD})
-        self.assertRedirects(response, reverse("tasks:task_list"))
+        self.assertRedirects(response, reverse("tasks:list_index"))
         self.assertEqual(self.client.session["_auth_user_id"], str(self.user.pk))
 
     def test_success_sets_access_and_refresh_tokens(self):
@@ -151,12 +151,12 @@ class SignInTests(TestCase):
             f"{self.url}?next=https://evil.example/phish",
             {"username": EMAIL, "password": PASSWORD},
         )
-        self.assertRedirects(response, reverse("tasks:task_list"))
+        self.assertRedirects(response, reverse("tasks:list_index"))
 
     def test_signed_in_user_is_redirected_away(self):
         self.client.force_login(self.user)
         response = self.client.get(self.url)
-        self.assertRedirects(response, reverse("tasks:task_list"))
+        self.assertRedirects(response, reverse("tasks:list_index"))
 
 
 class SessionTests(TestCase):
@@ -171,7 +171,7 @@ class SessionTests(TestCase):
     def test_session_persists_across_requests(self):
         self.sign_in()
         for _ in range(3):
-            response = self.client.get(reverse("tasks:task_list"))
+            response = self.client.get(reverse("tasks:list_index"))
             self.assertEqual(response.status_code, 200)
             self.assertEqual(response.context["user"], self.user)
 
@@ -182,7 +182,7 @@ class SessionTests(TestCase):
 
         new_client = Client()
         new_client.cookies["sessionid"] = session_id
-        response = new_client.get(reverse("tasks:task_list"))
+        response = new_client.get(reverse("tasks:list_index"))
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.context["user"], self.user)
 
@@ -192,7 +192,7 @@ class SessionTests(TestCase):
         self.assertRedirects(response, reverse("accounts:signin"))
         self.assertNotIn("_auth_user_id", self.client.session)
 
-        response = self.client.get(reverse("tasks:task_list"))
+        response = self.client.get(reverse("tasks:list_index"))
         self.assertEqual(response.status_code, 302)
         self.assertIn(reverse("accounts:signin"), response.url)
 

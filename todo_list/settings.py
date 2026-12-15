@@ -26,28 +26,34 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 load_dotenv(BASE_DIR / ".env")
 
 
+def env(name, default=None):
+    """Prefer DJANGO_-prefixed variables; accept unprefixed ones for older .env files."""
+    return os.environ.get(f"DJANGO_{name}", os.environ.get(name, default))
+
+
 def env_list(name, default=""):
-    return [item.strip() for item in os.environ.get(name, default).split(",") if item.strip()]
+    return [item.strip() for item in env(name, default).split(",") if item.strip()]
 
 
 # Quick-start development settings - unsuitable for production
 # See https://docs.djangoproject.com/en/6.1/howto/deployment/checklist/
 
-DEBUG = os.environ.get("DJANGO_DEBUG", "true").strip().lower() in {"1", "true", "yes", "on"}
+DEBUG = env("DEBUG", "true").strip().lower() in {"1", "true", "yes", "on"}
 
-SECRET_KEY = os.environ.get(
-    "DJANGO_SECRET_KEY",
+SECRET_KEY = env(
+    "SECRET_KEY",
     "django-insecure-@kwy4#u6dmpfar8fat=(l(3ruye@!%v!7tg0*0av6v15!w&who",
 )
 if not DEBUG and SECRET_KEY.startswith("django-insecure-"):
     raise ImproperlyConfigured("Set DJANGO_SECRET_KEY when DJANGO_DEBUG is off.")
 
-ALLOWED_HOSTS = env_list("DJANGO_ALLOWED_HOSTS", "127.0.0.1,localhost")
+ALLOWED_HOSTS = env_list("ALLOWED_HOSTS", "127.0.0.1,localhost")
 
 
 # Application definition
 
 INSTALLED_APPS = [
+    "whitenoise.runserver_nostatic",
     "django.contrib.admin",
     "django.contrib.auth",
     "django.contrib.contenttypes",
@@ -61,6 +67,7 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
@@ -125,7 +132,7 @@ AUTH_PASSWORD_VALIDATORS = [
 AUTH_USER_MODEL = "accounts.User"
 
 LOGIN_URL = "accounts:signin"
-LOGIN_REDIRECT_URL = "tasks:task_list"
+LOGIN_REDIRECT_URL = "tasks:list_index"
 LOGOUT_REDIRECT_URL = "accounts:signin"
 
 SESSION_COOKIE_HTTPONLY = True
@@ -165,10 +172,16 @@ USE_TZ = True
 
 # Static files (CSS, JavaScript, Images)
 # https://docs.djangoproject.com/en/6.1/howto/static-files/
+# WhiteNoise serves these whether DEBUG is on or off, so runserver looks the
+# same locally and production does not need a separate static web server.
 
 STATIC_URL = "static/"
 
 STATICFILES_DIRS = [BASE_DIR / "static"]
+
+STATIC_ROOT = BASE_DIR / "staticfiles"
+
+WHITENOISE_USE_FINDERS = True
 
 
 # Email

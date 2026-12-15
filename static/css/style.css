@@ -275,3 +275,110 @@ button.primary:hover { background: #1d4ed8; }
 
 .alt a { color: var(--accent); }
 
+
+/* Lists */
+
+.crumbs {
+  margin: 0 0 0.5rem;
+  font-size: 0.85rem;
+}
+
+.crumbs a {
+  color: var(--muted);
+  text-decoration: none;
+}
+
+.crumbs a:hover { color: var(--accent); }
+
+.page-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1.25rem;
+}
+
+.page-head h1 {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.lists {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lists li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.75rem 0;
+  border-top: 1px solid var(--border);
+}
+
+.list-link {
+  display: flex;
+  align-items: baseline;
+  gap: 0.6rem;
+  min-width: 0;
+  color: var(--text);
+  text-decoration: none;
+}
+
+.list-link:hover .list-name { color: var(--accent); }
+
+.list-name {
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.list-count {
+  font-size: 0.8rem;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.page-head .list-count {
+  margin: 0.15rem 0 0;
+}
+
+.button-link {
+  padding: 0.35rem 0.6rem;
+  font-size: 0.8rem;
+  color: var(--accent);
+  text-decoration: none;
+  white-space: nowrap;
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.button-link:hover { background: #f0f2f5; }
+
+.button-link.danger { color: #b91c1c; }
+
+.form-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.danger-button {
+  padding: 0.7rem 1rem;
+  font-size: 1rem;
+  color: #fff;
+  background: #b91c1c;
+  border-color: #b91c1c;
+}
+
+.danger-button:hover { background: #991b1b; }
+
+.warning {
+  padding: 0.75rem 1rem;
+  color: #7f1d1d;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  border-radius: 8px;
+}

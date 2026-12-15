@@ -1,6 +1,18 @@
 from django import forms
 
-from .models import Task
+from .models import Task, TaskList
+
+
+class TaskListForm(forms.ModelForm):
+    class Meta:
+        model = TaskList
+        fields = ["name"]
+        widgets = {
+            "name": forms.TextInput(
+                attrs={"placeholder": "Groceries, Work, Weekend…", "autofocus": True}
+            )
+        }
+        labels = {"name": ""}
 
 
 class TaskForm(forms.ModelForm):

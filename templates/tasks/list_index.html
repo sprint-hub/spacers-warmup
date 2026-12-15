@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+
+{% block title %}Your lists · To-do list{% endblock %}
+
+{% block content %}
+  <h1>Your lists</h1>
+
+  <form class="add-form" method="post" action="{% url 'tasks:list_index' %}">
+    {% csrf_token %}
+    {{ form.name }}
+    <button type="submit">Create list</button>
+  </form>
+  {% for error in form.name.errors %}
+    <p class="error">{{ error }}</p>
+  {% endfor %}
+
+  {% if lists %}
+    <ul class="lists">
+      {% for list in lists %}
+        <li>
+          <a class="list-link" href="{% url 'tasks:list_detail' list.pk %}">
+            <span class="list-name">{{ list.name }}</span>
+            <span class="list-count">{{ list.open_count }} open</span>
+          </a>
+          <span class="actions">
+            <a class="button-link" href="{% url 'tasks:list_rename' list.pk %}">Rename</a>
+            <a class="button-link danger" href="{% url 'tasks:list_delete' list.pk %}">Delete</a>
+          </span>
+        </li>
+      {% endfor %}
+    </ul>
+  {% else %}
+    <p class="empty">No lists yet — create your first one above.</p>
+  {% endif %}
+{% endblock %}

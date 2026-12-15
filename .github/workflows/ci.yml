@@ -56,16 +56,17 @@ jobs:
       - name: Check for missing migrations
         run: python manage.py makemigrations --check --dry-run
 
-      - name: Django system check
-        run: python manage.py check --fail-level ERROR
+      - name: Django system check (SQLite defaults, then Postgres/Neon settings)
+        run: |
+          python manage.py check --fail-level ERROR
+          DATABASE_URL='postgresql://user:password@localhost:5432/app?sslmode=require' \
+          DJANGO_SECRET_KEY='ci-only-secret-key-for-settings-check' \
+            python manage.py check --fail-level ERROR
 
-      - name: Validate Postgres/Neon settings
-        env:
-          DATABASE_URL: postgresql://user:password@localhost:5432/app?sslmode=require
-          DJANGO_SECRET_KEY: ci-only-secret-key-for-settings-check
-        run: python manage.py check --fail-level ERROR
+      - name: Collect static files
+        run: python manage.py collectstatic --noinput
 
-      - name: Run auth + task tests with coverage
+      - name: Run auth + list tests with coverage
         run: |
           coverage run manage.py test --verbosity 2 --settings=todo_list.settings_test
           coverage report --fail-under=85
