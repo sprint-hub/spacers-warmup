@@ -1,6 +1,5 @@
 # Virtual environment
 .venv/
-.env
 
 # Python
 __pycache__/
@@ -10,6 +9,11 @@ __pycache__/
 db.sqlite3
 /staticfiles/
 /media/
+
+# Environment
+.env
+.env.*
+!.env.example
 
 # Tooling
 .coverage

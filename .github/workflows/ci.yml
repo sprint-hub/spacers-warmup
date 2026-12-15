@@ -59,9 +59,15 @@ jobs:
       - name: Django system check
         run: python manage.py check --fail-level ERROR
 
+      - name: Validate Postgres/Neon settings
+        env:
+          DATABASE_URL: postgresql://user:password@localhost:5432/app?sslmode=require
+          DJANGO_SECRET_KEY: ci-only-secret-key-for-settings-check
+        run: python manage.py check --fail-level ERROR
+
       - name: Run auth + task tests with coverage
         run: |
-          coverage run manage.py test --verbosity 2
+          coverage run manage.py test --verbosity 2 --settings=todo_list.settings_test
           coverage report --fail-under=85
 
   # Single required status check for branch protection, so the matrix
