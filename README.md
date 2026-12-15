@@ -9,6 +9,10 @@ A basic Django to-do list with email/password authentication and a JWT API.
 - Email + password sign up (with password confirmation) and sign in — no username.
 - Lists per user: create, rename, and delete with a confirmation step.
   Each account only ever sees and touches its own lists.
+- All lists and items are stored in the database on the server, so signing in
+  from another browser or device shows the same data.
+- Ownership is enforced on every web route and API endpoint: another user's ids
+  return `404`, so their existence and contents are never revealed.
 - Tasks live inside lists; deleting a list deletes its tasks.
 - Add, edit and delete items; mark them done and undone again. Done items stay
   in place, struck through and muted, so the list does not jump around.
@@ -176,7 +180,7 @@ Refresh tokens are not rotated or blacklisted; this is a template starting point
 
 ## Tests
 
-102 tests cover the acceptance criteria. They always run against in-memory SQLite,
+108 tests cover the acceptance criteria. They always run against in-memory SQLite,
 so a `DATABASE_URL` in `.env` never lets tests touch Neon:
 
 ```bash
@@ -185,12 +189,14 @@ so a `DATABASE_URL` in `.env` never lets tests touch Neon:
 
 - `tasks/tests.py` — list create/rename/delete with confirmation, per-user
   isolation, task add/edit/toggle/delete, open-item counts, done styling,
-  cascade delete, anonymous redirects.
+  cascade delete, anonymous redirects, data stored in the database (not the
+  session), and the same lists appearing in a brand-new browser session.
 - `accounts/tests/test_web_auth.py` — sign up, duplicate/invalid input, sign in,
   wrong credentials, session persistence across requests and a new browser
   session, sign out, `next` handling, password toggle markup.
 - `accounts/tests/test_api_auth.py` — register/login/refresh endpoints, token
-  claims, lists + tasks API, per-user isolation.
+  claims, lists + tasks API, per-user isolation across read and write methods,
+  and rejection of cross-list moves.
 - `accounts/tests/test_models.py` — user manager, email normalisation, uniqueness.
 - `todo_list/tests.py` — health endpoint (ok / 503 / HEAD / cache / public) and
   WhiteNoise serving CSS + JS with `DEBUG` off.
