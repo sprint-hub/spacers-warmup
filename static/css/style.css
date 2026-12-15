@@ -422,3 +422,40 @@ button.primary:hover { background: #1d4ed8; }
   border: 1px solid var(--danger-border);
   border-radius: 8px;
 }
+
+.tasks .task-info {
+  flex: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.5rem;
+  min-width: 0;
+}
+
+.task-due {
+  font-size: 0.85em;
+  color: var(--muted);
+}
+
+.tasks li.overdue .task-due {
+  color: var(--danger-text);
+  font-weight: 600;
+}
+
+.overdue-badge {
+  display: inline-block;
+  margin-left: 0.4rem;
+  padding: 0.05rem 0.4rem;
+  font-size: 0.75em;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--danger-text);
+  background: var(--danger-bg);
+  border: 1px solid var(--danger-border);
+  border-radius: 999px;
+}
+
+/* The date input in the "add task" row shouldn't compete with the title input. */
+.add-form input[type="date"] {
+  flex: 0 0 auto;
+}
