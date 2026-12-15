@@ -1,5 +1,6 @@
 [build]
 builder = "NIXPACKS"
+buildCommand = "python manage.py collectstatic --noinput"
 
 [deploy]
 startCommand = "python manage.py migrate --noinput && gunicorn todo_list.wsgi:application --bind 0.0.0.0:$PORT"
