@@ -141,9 +141,5 @@ Run the same checks locally:
 ./.venv/bin/python manage.py createsuperuser
 ```
 
-## Before production
 
-- Move `SECRET_KEY` out of `settings.py` and set `DEBUG = False`.
-- Set `ALLOWED_HOSTS`, `CSRF_TRUSTED_ORIGINS` and serve over HTTPS
-  (token cookies become `Secure` automatically once `DEBUG` is off).
-- Consider refresh-token rotation/blacklisting (`rest_framework_simplejwt.token_blacklist`).
+
